@@ -455,12 +455,15 @@ the window remembers it and the video selected last (in `~/.config/ttrally/`, on
   recorded in several parts, see [Matches of several files](#matches-of-several-files).
 - **Pipeline** (only for a whole match day): ticks for the steps align, features, detect, proxy
   and cut (default features → detect → proxy; cut only when ticked, usually after refining),
-  run for every game: all steps of one game,
-  then the next. The proxy only runs if it is missing and makes no other step run again.
-  Each step uses the settings of its own tab. "Compute missing" starts each game at its first
-  ticked step without a result and runs the later ones too (they would be out of date
-  otherwise); "Compute all" runs every ticked step again. A failed step skips the rest of its
-  game; a step without its input (e.g. align without a pre-cut video) is skipped by itself.
+  and below them every game of the match day with a tick (run it or not; "Tick all" / "Tick
+  none") and its own choice: **missing** starts the game at its first ticked step without a
+  result and runs the later ones too (they would be out of date otherwise), **all** runs every
+  ticked step again ("All: only missing" / "All: everything" set it for every game). Next to
+  each game is what it will run; **Run** works through the ticked games, all steps of one game,
+  then the next. The ticks and choices are kept while the launcher is open. The proxy only runs
+  if it is missing (or with "all") and makes no other step run again. Each step uses the
+  settings of its own tab. A failed step skips the rest of its game; a step without its input
+  (e.g. align without a pre-cut video) is skipped by itself.
 - **Train** runs the Python training with `uv` in `training/` (the uv program can be set under
   "Advanced"; a copy in `external/uv/` is found automatically). All videos with complete labels
   and features are listed by match day with a thumbnail (a click shows the video with its preview

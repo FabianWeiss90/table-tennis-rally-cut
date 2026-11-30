@@ -327,6 +327,18 @@ void LauncherSession::run_batch(const CommandForm& form, BatchScope scope) {
 }
 
 void LauncherSession::run_pipeline(BatchScope scope) {
+    if (selected_) {
+        const std::string& day = workspace_.videos[*selected_].match_day;
+        for (const VideoEntry& video : workspace_.videos) {
+            if (video.match_day == day) {
+                pipeline_choice(video).scope = scope;
+            }
+        }
+    }
+    run_pipeline();
+}
+
+void LauncherSession::run_pipeline() {
     if (running_) {
         throw std::logic_error("another command is still running");
     }
@@ -341,8 +353,15 @@ void LauncherSession::run_pipeline(BatchScope scope) {
         if (video.match_day != chosen.match_day) {
             continue;
         }
+        const PipelineChoice choice = pipeline_choice(video);
+        if (!choice.included) {
+            plan += std::format("  {}: not ticked\n", video.video_id);
+            continue;
+        }
+        const BatchScope scope = choice.scope;
         const std::vector<std::string> steps = pipeline_for(pipeline_steps_, video, scope);
-        plan += std::format("  {}: {}\n", video.video_id,
+        plan += std::format("  {}{}: {}\n", video.video_id,
+                            scope == BatchScope::All ? " (all)" : "",
                             steps.empty() ? std::string("all done") : joined(steps));
         for (const std::string& step : steps) {
             queue_.push_back({video.original, std::format("{}: {}", video.video_id, step),

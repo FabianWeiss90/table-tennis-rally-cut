@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <deque>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -72,11 +73,19 @@ class LauncherSession {
     /// the log; a failed video does not stop the others. Throws std::logic_error if a command is
     /// running.
     void run_batch(const CommandForm& form, BatchScope scope);
-    /// Runs the ticked steps of the pipeline (see pipeline_for) for every video of the selected
-    /// video's match day: all steps of one video, then the next. Each step uses the settings of
-    /// its form (as for a batch); a failed step skips the rest of its video, a step without its
-    /// input only itself. Throws std::logic_error if a command is running.
+    /// Runs the ticked steps of the pipeline (see pipeline_for) for the ticked videos of the
+    /// selected video's match day, each with its own scope (pipeline_choice): all steps of one
+    /// video, then the next. Each step uses the settings of its form (as for a batch); a failed
+    /// step skips the rest of its video, a step without its input only itself. Throws
+    /// std::logic_error if a command is running.
+    void run_pipeline();
+    /// Gives every video of the match day `scope`, then runs the pipeline for the ticked ones.
     void run_pipeline(BatchScope scope);
+    /// Whether and how the pipeline runs for a video (ticked, only missing steps at first); kept
+    /// while the launcher runs.
+    [[nodiscard]] PipelineChoice& pipeline_choice(const VideoEntry& video) {
+        return pipeline_choices_[video.key()];
+    }
     /// The steps the pipeline runs (default_pipeline() at first).
     [[nodiscard]] std::vector<std::string>& pipeline_steps() noexcept { return pipeline_steps_; }
     /// Stops the running command and the rest of a batch.
@@ -128,6 +137,7 @@ class LauncherSession {
     std::optional<std::size_t> selected_;
     std::optional<std::string> match_day_; ///< chosen as a whole
     std::vector<std::string> pipeline_steps_ = default_pipeline();
+    std::map<std::string, PipelineChoice> pipeline_choices_; ///< by VideoEntry::key()
     std::vector<CommandForm> forms_;
     bool running_ = false;
     std::string running_name_;

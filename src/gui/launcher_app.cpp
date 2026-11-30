@@ -1542,11 +1542,79 @@ class LauncherApp {
                !video.features_model.empty() || video.detected || !video.cuts.empty();
     }
 
+    /// Per game of the match day: a tick whether the pipeline runs for it, whether it runs only
+    /// the missing steps or all of them, and what that runs.
+    void draw_pipeline_games(const std::vector<const VideoEntry*>& videos) {
+        const std::vector<std::string>& steps = session_.pipeline_steps();
+        ImGui::BeginDisabled(session_.running());
+        const auto for_all = [&](auto change) {
+            for (const VideoEntry* video : videos) {
+                change(session_.pipeline_choice(*video));
+            }
+        };
+        if (ImGui::SmallButton("Tick all")) {
+            for_all([](launcher::PipelineChoice& choice) { choice.included = true; });
+        }
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Tick none")) {
+            for_all([](launcher::PipelineChoice& choice) { choice.included = false; });
+        }
+        ImGui::SameLine(0, 30);
+        if (ImGui::SmallButton("All: only missing")) {
+            for_all([](launcher::PipelineChoice& choice) {
+                choice.scope = launcher::BatchScope::Missing;
+            });
+        }
+        ImGui::SameLine();
+        if (ImGui::SmallButton("All: everything")) {
+            for_all(
+                [](launcher::PipelineChoice& choice) { choice.scope = launcher::BatchScope::All; });
+        }
+        if (ImGui::BeginTable("##plan", 3, ImGuiTableFlags_SizingFixedFit)) {
+            for (const VideoEntry* video : videos) {
+                launcher::PipelineChoice& choice = session_.pipeline_choice(*video);
+                ImGui::PushID(video->video_id.c_str());
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::Checkbox(video->video_id.c_str(), &choice.included);
+                ImGui::TableNextColumn();
+                ImGui::BeginDisabled(!choice.included);
+                int scope = choice.scope == launcher::BatchScope::All ? 1 : 0;
+                ImGui::RadioButton("missing", &scope, 0);
+                ImGui::SetItemTooltip("From the first ticked step without its result on (the "
+                                      "later steps would be out of date otherwise)");
+                ImGui::SameLine();
+                ImGui::RadioButton("all", &scope, 1);
+                ImGui::SetItemTooltip("Every ticked step again");
+                choice.scope = scope == 1 ? launcher::BatchScope::All
+                                          : launcher::BatchScope::Missing;
+                ImGui::EndDisabled();
+                ImGui::TableNextColumn();
+                const auto planned = launcher::pipeline_for(steps, *video, choice.scope);
+                std::string text;
+                for (const std::string& step : planned) {
+                    text += (text.empty() ? "" : ", ") + step;
+                }
+                if (!choice.included) {
+                    ImGui::TextColored(kMuted, "not run");
+                } else if (planned.empty()) {
+                    ImGui::TextColored(kDone, "done");
+                } else {
+                    ImGui::TextColored(kPartly, "runs: %s", text.c_str());
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndTable();
+        }
+        ImGui::EndDisabled();
+    }
+
     /// The steps to run for every game of the match day, and the buttons that run them.
     void draw_pipeline(const std::string& day) {
-        ImGui::TextWrapped("Run the ticked steps for every game of %s: all steps of one game, "
-                           "then the next game. Each step uses the settings of its own tab. A "
-                           "failed step skips the rest of its game.",
+        ImGui::TextWrapped("Run the ticked steps for the ticked games of %s, each only what is "
+                           "missing or everything again: all steps of one game, then the next "
+                           "game. Each step uses the settings of its own tab. A failed step "
+                           "skips the rest of its game.",
                            day.c_str());
         ImGui::Spacing();
         std::vector<std::string>& steps = session_.pipeline_steps();
@@ -1585,50 +1653,30 @@ class LauncherApp {
         ImGui::SetItemTooltip("features -> detect -> proxy");
         ImGui::EndDisabled();
         ImGui::Spacing();
-        std::size_t all = 0;
-        std::size_t missing = 0;
-        if (ImGui::BeginTable("##plan", 2, ImGuiTableFlags_SizingFixedFit)) {
-            for (const VideoEntry* video : videos) {
-                const auto planned =
-                    launcher::pipeline_for(steps, *video, launcher::BatchScope::Missing);
-                all += launcher::pipeline_for(steps, *video, launcher::BatchScope::All).size();
-                missing += planned.size();
-                ImGui::TableNextRow();
-                ImGui::TableNextColumn();
-                ImGui::TextUnformatted(video->video_id.c_str());
-                ImGui::TableNextColumn();
-                std::string text;
-                for (const std::string& step : planned) {
-                    text += (text.empty() ? "" : ", ") + step;
-                }
-                ImGui::TextColored(planned.empty() ? kDone : kPartly, "%s",
-                                   planned.empty() ? "done" : ("missing: " + text).c_str());
+        draw_pipeline_games(videos);
+        std::size_t planned = 0;
+        std::size_t games = 0;
+        for (const VideoEntry* video : videos) {
+            const launcher::PipelineChoice& choice = session_.pipeline_choice(*video);
+            if (choice.included) {
+                const auto steps_to_run = launcher::pipeline_for(steps, *video, choice.scope);
+                planned += steps_to_run.size();
+                games += steps_to_run.empty() ? 0 : 1;
             }
-            ImGui::EndTable();
         }
         ImGui::Separator();
-        auto run = [&](launcher::BatchScope scope) {
+        ImGui::BeginDisabled(session_.running() || planned == 0);
+        if (ImGui::Button(std::format("Run ({} steps for {} games)", planned, games).c_str())) {
             try {
-                session_.run_pipeline(scope);
+                session_.run_pipeline();
                 error_.clear();
             } catch (const std::exception& error) {
                 error_ = error.what();
             }
-        };
-        ImGui::BeginDisabled(session_.running() || all == 0);
-        if (ImGui::Button(std::format("Compute all ({} steps)", all).c_str())) {
-            run(launcher::BatchScope::All);
         }
         ImGui::EndDisabled();
-        ImGui::SetItemTooltip("Runs every ticked step again for every game");
-        ImGui::SameLine();
-        ImGui::BeginDisabled(session_.running() || missing == 0);
-        if (ImGui::Button(std::format("Compute missing ({} steps)", missing).c_str())) {
-            run(launcher::BatchScope::Missing);
-        }
-        ImGui::EndDisabled();
-        ImGui::SetItemTooltip("Per game from the first ticked step without its result on (the "
-                              "later steps would be out of date otherwise)");
+        ImGui::SetItemTooltip("Runs the ticked steps for the ticked games, each as chosen: only "
+                              "what is missing, or every step again");
         draw_cancel_and_error();
     }
 

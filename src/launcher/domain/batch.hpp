@@ -20,6 +20,12 @@ enum class BatchScope {
     Missing, ///< only the videos without the command's result
 };
 
+/// Whether and how the pipeline runs for one game of the match day.
+struct PipelineChoice {
+    bool included = true;                    ///< ticked to run
+    BatchScope scope = BatchScope::Missing; ///< all ticked steps, or only what is missing
+};
+
 /// The steps a pipeline can run for every game of a match day, in their order.
 inline constexpr std::array<std::string_view, 5> kPipelineSteps{"align", "features", "detect",
                                                                  "proxy", "cut"};

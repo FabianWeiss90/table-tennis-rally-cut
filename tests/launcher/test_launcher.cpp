@@ -684,6 +684,29 @@ TEST_CASE("a pipeline runs the steps for one video after another") {
         CHECK_FALSE(session.running());
         CHECK(session.status() == "pipeline failed for 1 of 5 steps: match-a: features");
     }
+    SECTION("only the ticked games, each with its own scope") {
+        const auto& videos = session.workspace().videos;
+        session.pipeline_choice(videos[0]).included = false;   // match-a not
+        session.pipeline_choice(videos[1]).scope = BatchScope::All; // match-b everything again
+        session.run_pipeline();
+        CHECK(session.log().find("match-a: not ticked") != std::string::npos);
+        CHECK(session.log().find("match-b (all): features, detect, proxy, cut") !=
+              std::string::npos);
+        CHECK(step_of() == "features");
+        CHECK(runner.started.arguments[1] == "/lib/day-1/match-b_FHD.mp4");
+        finish(0);
+        finish(0);
+        finish(0);
+        finish(0);
+        CHECK_FALSE(session.running());
+        CHECK(session.status() == "pipeline finished for 4 steps");
+    }
+    SECTION("the scope for all games at once keeps the ticks") {
+        session.pipeline_choice(session.workspace().videos[1]).included = false;
+        session.run_pipeline(BatchScope::All);
+        CHECK(session.log().find("match-b: not ticked") != std::string::npos);
+        CHECK(session.pipeline_choice(session.workspace().videos[0]).scope == BatchScope::All);
+    }
     SECTION("a step without its input is skipped by itself") {
         session.pipeline_steps() = {"align", "features"};
         scanner.snapshot.videos[0].cut_candidates.clear();

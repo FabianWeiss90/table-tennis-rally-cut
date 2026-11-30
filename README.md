@@ -424,8 +424,12 @@ the window remembers it and the video selected last (in `~/.config/ttrally/`, on
 `%APPDATA%\ttrally\`).
 
 - **Left:** the videos of the library by match day, with their progress: aligned, labels
-  (complete or in progress), features, detected, proxy, refined, cut. Each match day folds open and closed with
-  a click on its name; at the start only the match day of the video selected last is open.
+  (complete or in progress), features, detected, proxy, refined, cut. Each match day folds open
+  and closed with a click on its name; at the start only the match day opened last is open (a
+  folder opened, a video selected or the match day chosen as a whole; chosen as a whole again
+  then). This is kept with the library in the launcher's settings file (`ttrally/` in
+  `$XDG_CONFIG_HOME` or `~/.config`, `%APPDATA%` on Windows); starting with `--library` for the
+  same library keeps it.
   Below, a preview frame of the selected video; the slider picks another position (the frame is
   decoded in the background).
 - **Right:** a tab per command (align, annotate, features, detect, proxy, refine, cut,

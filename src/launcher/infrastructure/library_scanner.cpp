@@ -283,15 +283,47 @@ WorkspaceSnapshot LibraryScanner::scan(const fs::path& library) {
     return workspace;
 }
 
-std::optional<fs::path> FileLauncherSettings::line(std::size_t index) const {
-    std::ifstream in(file_);
-    std::string text;
-    for (std::size_t i = 0; i <= index; ++i) {
-        if (!std::getline(in, text)) {
-            return std::nullopt;
-        }
+namespace {
+
+constexpr std::size_t kLibraryLine = 0;
+constexpr std::size_t kVideoLine = 1;
+constexpr std::size_t kMatchDayLine = 2;
+constexpr std::size_t kWholeLine = 3;
+constexpr std::string_view kWhole = "whole";
+
+/// The folder's absolute path without "." parts or a trailing separator, for comparing.
+std::string folder_key(const fs::path& folder) {
+    fs::path normal = fs::absolute(folder).lexically_normal();
+    if (!normal.has_filename() && normal.has_parent_path() && normal != normal.root_path()) {
+        normal = normal.parent_path();
     }
-    return text.empty() ? std::nullopt : std::optional<fs::path>(text);
+    return normal.string();
+}
+
+} // namespace
+
+std::vector<std::string> FileLauncherSettings::lines() const {
+    std::ifstream in(file_);
+    std::vector<std::string> read;
+    for (std::string text; std::getline(in, text);) {
+        read.push_back(text);
+    }
+    return read;
+}
+
+std::optional<std::string> FileLauncherSettings::line(std::size_t index) const {
+    const std::vector<std::string> read = lines();
+    return index < read.size() && !read[index].empty() ? std::optional(read[index])
+                                                       : std::nullopt;
+}
+
+void FileLauncherSettings::set_line(std::size_t index, const std::string& text) const {
+    std::vector<std::string> read = lines();
+    if (read.size() <= index) {
+        read.resize(index + 1);
+    }
+    read[index] = text;
+    write(read);
 }
 
 void FileLauncherSettings::write(const std::vector<std::string>& lines) const {
@@ -303,16 +335,40 @@ void FileLauncherSettings::write(const std::vector<std::string>& lines) const {
     }
 }
 
-std::optional<fs::path> FileLauncherSettings::library() { return line(0); }
-
-void FileLauncherSettings::save_library(const fs::path& library) {
-    write({fs::absolute(library).string()});
+std::optional<fs::path> FileLauncherSettings::library() {
+    const auto text = line(kLibraryLine);
+    return text ? std::optional<fs::path>(*text) : std::nullopt;
 }
 
-std::optional<fs::path> FileLauncherSettings::last_video() { return line(1); }
+void FileLauncherSettings::save_library(const fs::path& library) {
+    const std::string chosen = folder_key(library);
+    const auto stored = this->library();
+    if (stored && folder_key(*stored) == chosen) {
+        return; // the same library: the last video and match day stay
+    }
+    write({chosen});
+}
+
+std::optional<fs::path> FileLauncherSettings::last_video() {
+    const auto text = line(kVideoLine);
+    return text ? std::optional<fs::path>(*text) : std::nullopt;
+}
 
 void FileLauncherSettings::save_last_video(const fs::path& original) {
-    write({library().value_or(fs::path()).string(), fs::absolute(original).string()});
+    set_line(kVideoLine, fs::absolute(original).string());
+}
+
+std::optional<OpenMatchDay> FileLauncherSettings::last_match_day() {
+    const auto name = line(kMatchDayLine);
+    if (!name) {
+        return std::nullopt;
+    }
+    return OpenMatchDay{.name = *name, .whole = line(kWholeLine) == kWhole};
+}
+
+void FileLauncherSettings::save_last_match_day(const OpenMatchDay& day) {
+    set_line(kMatchDayLine, day.name);
+    set_line(kWholeLine, day.whole ? std::string(kWhole) : std::string());
 }
 
 fs::path default_settings_file() {

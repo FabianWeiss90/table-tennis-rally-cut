@@ -271,6 +271,8 @@ class LauncherApp {
                                                     options.highlights);
         }
         restore_last_video();
+        restore_last_match_day();
+        remembered_ = session_.selected_video(); // restored, not newly chosen
     }
 
     void draw() {
@@ -364,6 +366,9 @@ class LauncherApp {
             std::format("{}   ({} video{})###day:{}", match_day, count, count == 1 ? "" : "s",
                         match_day)
                 .c_str());
+        if (is_open && ImGui::IsItemToggledOpen()) {
+            save_last_match_day({.name = match_day, .whole = false});
+        }
         if (is_open) {
             draw_scene_detection(match_day);
             draw_match_day_entry(match_day, count);
@@ -380,6 +385,7 @@ class LauncherApp {
         if (ImGui::Selectable(label.c_str(), selected) &&
             !session_.running()) {
             session_.select_match_day(match_day);
+            save_last_match_day({.name = match_day, .whole = true});
         }
         ImGui::SetItemTooltip("Run steps for all games at once (pipeline) and choose the match "
                               "day highlights from all its rallies");
@@ -403,9 +409,37 @@ class LauncherApp {
         }
     }
 
-    /// Saves a newly selected video as the last one; returns its match day if the selection
-    /// changed (that folder is opened), else an empty string.
+    /// At the start: the match day opened last (if it still exists, else the one of the video
+    /// selected last) is the only one shown opened, chosen as a whole again if it was.
+    void restore_last_match_day() {
+        const auto& videos = session_.workspace().videos;
+        const auto last = settings_ != nullptr ? settings_->last_match_day() : std::nullopt;
+        if (last && std::ranges::find(videos, last->name, &VideoEntry::match_day) !=
+                        videos.end()) {
+            startup_day_ = last->name;
+            if (last->whole) {
+                session_.select_match_day(last->name);
+            }
+            return;
+        }
+        if (const auto selected = session_.selected_video()) {
+            startup_day_ = videos[*selected].match_day;
+        }
+    }
+
+    void save_last_match_day(const launcher::OpenMatchDay& day) {
+        if (settings_ != nullptr) {
+            settings_->save_last_match_day(day);
+        }
+    }
+
+    /// Saves a newly selected video as the last one (and its match day as the one opened last);
+    /// returns its match day if the selection changed (that folder is opened), else an empty
+    /// string. At the start, the match day opened last.
     std::string remember_selection() {
+        if (!startup_day_.empty()) {
+            return std::exchange(startup_day_, std::string());
+        }
         const auto selected = session_.selected_video();
         if (selected == remembered_) {
             return {};
@@ -418,6 +452,8 @@ class LauncherApp {
         if (settings_ != nullptr) {
             settings_->save_last_video(video.original);
         }
+        save_last_match_day(
+            {.name = video.match_day, .whole = session_.selected_match_day().has_value()});
         return video.match_day;
     }
 
@@ -1782,6 +1818,7 @@ class LauncherApp {
     std::string first_tab_;         ///< selected in the first frame, then empty
     /// The selection last saved as the last video; a change opens its match day.
     std::optional<std::size_t> remembered_;
+    std::string startup_day_; ///< opened at the first frame (the match day opened last)
     std::future<std::vector<std::string>> scene_job_; ///< closing waits for a running detection
     std::string scene_job_day_;
     std::vector<std::string> scene_job_ids_;

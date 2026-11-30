@@ -177,9 +177,26 @@ TEST_CASE("the launcher remembers the library") {
     CHECK(settings.library() == root / "My Videos");
     CHECK(settings.last_video() == root / "My Videos" / "day" / "game.mp4");
 
+    CHECK_FALSE(settings.last_match_day());
+    settings.save_last_match_day({.name = "2026-11-29 Club", .whole = true});
+    REQUIRE(settings.last_match_day());
+    CHECK(settings.last_match_day()->name == "2026-11-29 Club");
+    CHECK(settings.last_match_day()->whole);
+    CHECK(settings.last_video() == root / "My Videos" / "day" / "game.mp4");
+    settings.save_last_video(root / "My Videos" / "day" / "other.mp4");
+    CHECK(settings.last_match_day()->name == "2026-11-29 Club"); // kept
+    settings.save_last_match_day({.name = "day", .whole = false});
+    CHECK_FALSE(settings.last_match_day()->whole);
+
+    // Started again with the same library (e.g. --library): nothing is forgotten
+    settings.save_library(root / "My Videos" / ".");
+    CHECK(settings.last_video() == root / "My Videos" / "day" / "other.mp4");
+    CHECK(settings.last_match_day()->name == "day");
+
     settings.save_library(root / "Other"); // the last video belonged to the old library
     CHECK(settings.library() == root / "Other");
     CHECK_FALSE(settings.last_video());
+    CHECK_FALSE(settings.last_match_day());
     fs::remove_all(root);
 }
 

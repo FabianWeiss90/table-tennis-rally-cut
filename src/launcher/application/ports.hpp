@@ -20,17 +20,27 @@ class WorkspaceScanner {
     [[nodiscard]] virtual WorkspaceSnapshot scan(const std::filesystem::path& library) = 0;
 };
 
+/// The match day opened last in the launcher.
+struct OpenMatchDay {
+    std::string name;
+    bool whole = false; ///< chosen as a whole (its pipeline, highlights, ...)
+};
+
 /// Port: settings kept between sessions of the launcher.
 class LauncherSettings {
   public:
     virtual ~LauncherSettings() = default;
     /// The library chosen last, if any.
     [[nodiscard]] virtual std::optional<std::filesystem::path> library() = 0;
-    /// Also forgets the last video (it belongs to the previous library).
+    /// Another library than the stored one also forgets the last video and match day (they
+    /// belong to the previous library); the same one keeps them.
     virtual void save_library(const std::filesystem::path& library) = 0;
-    /// The original video chosen last, if any; its match day is shown opened.
+    /// The original video chosen last, if any.
     [[nodiscard]] virtual std::optional<std::filesystem::path> last_video() = 0;
     virtual void save_last_video(const std::filesystem::path& original) = 0;
+    /// The match day opened last, if any: the only one shown opened at the start.
+    [[nodiscard]] virtual std::optional<OpenMatchDay> last_match_day() = 0;
+    virtual void save_last_match_day(const OpenMatchDay& day) = 0;
 };
 
 /// Port: the pre-cut video chosen for each original of a match day, kept so that it need not be

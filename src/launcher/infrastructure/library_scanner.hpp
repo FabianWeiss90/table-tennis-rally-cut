@@ -37,10 +37,16 @@ class FileLauncherSettings final : public LauncherSettings {
     void save_library(const std::filesystem::path& library) override;
     [[nodiscard]] std::optional<std::filesystem::path> last_video() override;
     void save_last_video(const std::filesystem::path& original) override;
+    [[nodiscard]] std::optional<OpenMatchDay> last_match_day() override;
+    void save_last_match_day(const OpenMatchDay& day) override;
 
   private:
-    /// Line `index` of the file (0: library, 1: last video); nullopt if missing or empty.
-    [[nodiscard]] std::optional<std::filesystem::path> line(std::size_t index) const;
+    /// Line `index` of the file (0: library, 1: last video, 2: last match day, 3: "whole" if it
+    /// was chosen as a whole); nullopt if missing or empty.
+    [[nodiscard]] std::optional<std::string> line(std::size_t index) const;
+    [[nodiscard]] std::vector<std::string> lines() const;
+    /// Replaces line `index`, keeping the others.
+    void set_line(std::size_t index, const std::string& text) const;
     void write(const std::vector<std::string>& lines) const;
 
     std::filesystem::path file_;

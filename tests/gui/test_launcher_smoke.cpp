@@ -48,11 +48,20 @@ class OneVideo final : public launcher::WorkspaceScanner {
             video.detected = true;
             workspace.videos.push_back(video);
         }
+        if (second_day) {
+            launcher::VideoEntry away = video;
+            away.match_day = "2026-10-10 Away";
+            away.video_id = "away";
+            away.original = "/lib/2026-10-10 Away/Away_FHD.mp4";
+            away.work_dir = "/lib/2026-10-10 Away/ttrally-data";
+            workspace.videos.push_back(away);
+        }
         workspace.trainable = {video.key(), "2026-10-10 Away/other"};
         return workspace;
     }
     int extra_videos = 0; ///< more videos of the match day
     bool with_match = false; ///< a match of two files too
+    bool second_day = false; ///< a second match day with one video
 };
 
 /// White balance settings in memory.
@@ -186,6 +195,19 @@ class NoPlayback final : public highlights::PlaybackSource {
     }
 };
 
+/// Launcher settings in memory.
+class MemorySettings final : public launcher::LauncherSettings {
+  public:
+    std::optional<std::filesystem::path> library() override { return "/lib"; }
+    void save_library(const std::filesystem::path&) override {}
+    std::optional<std::filesystem::path> last_video() override { return video; }
+    void save_last_video(const std::filesystem::path& original) override { video = original; }
+    std::optional<launcher::OpenMatchDay> last_match_day() override { return day; }
+    void save_last_match_day(const launcher::OpenMatchDay& open) override { day = open; }
+    std::optional<std::filesystem::path> video;
+    std::optional<launcher::OpenMatchDay> day;
+};
+
 void use_offscreen_video_driver() {
 #ifdef _WIN32
     _putenv_s("SDL_VIDEO_DRIVER", "offscreen");
@@ -211,6 +233,35 @@ TEST_CASE("the launcher window opens and renders the forms") {
     CHECK(preview.requests >= 1);
     CHECK(std::filesystem::file_size(screenshot) > 0);
     std::filesystem::remove(screenshot);
+}
+
+TEST_CASE("the launcher opens the match day opened last, chosen as a whole if it was") {
+    use_offscreen_video_driver();
+    OneVideo scanner;
+    scanner.second_day = true;
+    IdleRunner runner;
+    launcher::LauncherSession session(scanner, runner, "ttrally", ".", "/lib");
+    MemorySettings settings;
+    settings.video = "/lib/2026-10-03 Club/Match_FHD.mp4"; // a video of the first day
+    settings.day = launcher::OpenMatchDay{.name = "2026-10-10 Away", .whole = true};
+    const char* keep = std::getenv("TTRALLY_SCREENSHOT_DIR");
+    const auto screenshot = (keep != nullptr ? std::filesystem::path(keep)
+                                             : std::filesystem::temp_directory_path()) /
+                            "launcher_last_day.bmp";
+    GreyPreview preview;
+    gui::LauncherOptions options;
+    options.max_frames = 10;
+    options.screenshot = screenshot;
+    options.settings = &settings;
+    gui::run_launcher(session, preview, options);
+    CHECK(session.selected_match_day() == "2026-10-10 Away");
+    // Restoring is no new choice: what was stored stays
+    REQUIRE(settings.day);
+    CHECK(settings.day->name == "2026-10-10 Away");
+    CHECK(settings.day->whole);
+    if (keep == nullptr) {
+        std::filesystem::remove(screenshot);
+    }
 }
 
 TEST_CASE("the launcher shows the cut form of the selected video") {

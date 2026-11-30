@@ -33,6 +33,9 @@ class AnnotateCommand {
     /// threads); with the CPU, stepping back from a segment start never waited.
     std::string decode_backend_ = "cpu";
     int display_height_ = 1080;
+    /// Small copy shown instead of the original (made first if missing); empty: the original
+    std::filesystem::path proxy_;
+    bool no_proxy_ = false; ///< show the original even if a proxy is given
     /// About 16 s of decoded Full HD frames (3.1 MB each): a gap of up to 10 s as a whole plus
     /// the buffers before and after it.
     int frame_memory_mb_ = 3072;

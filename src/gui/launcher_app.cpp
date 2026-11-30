@@ -44,7 +44,7 @@ constexpr float kMinSidebarWidth = 380.0F; ///< initially wider if the status li
 constexpr float kNarrowestSidebar = 240.0F; ///< the user cannot drag it narrower
 constexpr float kLibraryButtonsWidth = 140.0F;
 /// The steps of draw_status(), for measuring its line
-constexpr std::array kSteps{"align", "labels", "features", "detect", "refine", "cut"};
+constexpr std::array kSteps{"align", "labels", "features", "detect", "proxy", "refine", "cut"};
 constexpr float kLabelWidth = 230.0F;
 constexpr std::size_t kNumberFieldDigits = 8; ///< width of a number field, e.g. "3072" or "1.5"
 constexpr float kLogShare = 0.38F; ///< of the right side's height, at first (dragged later)
@@ -554,6 +554,7 @@ class LauncherApp {
              video.annotation == AnnotationProgress::InProgress);
         step("features", !video.features_model.empty());
         step("detect", video.detected);
+        step("proxy", video.proxy);
         step("refine", video.refinement == AnnotationProgress::Complete,
              video.refinement == AnnotationProgress::InProgress);
         step("cut", !video.cuts.empty());
@@ -1581,7 +1582,7 @@ class LauncherApp {
         if (ImGui::SmallButton("Default")) {
             steps = launcher::default_pipeline();
         }
-        ImGui::SetItemTooltip("features -> detect -> cut");
+        ImGui::SetItemTooltip("features -> detect -> proxy");
         ImGui::EndDisabled();
         ImGui::Spacing();
         std::size_t all = 0;

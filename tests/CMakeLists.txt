@@ -41,6 +41,10 @@ ttrally_test(cutting_tests
     SOURCES cutting/test_cutting.cpp
     DEPENDS ttrally_cutting_application)
 
+ttrally_test(proxy_tests
+    SOURCES proxy/test_make_proxy.cpp
+    DEPENDS ttrally_proxy_application)
+
 ttrally_test(highlights_tests
     SOURCES highlights/test_highlights.cpp
     DEPENDS ttrally_highlights_application)
@@ -70,6 +74,7 @@ ttrally_test(integration_tests
         integration/test_frame_decoder.cpp
         integration/test_highlights_media.cpp
         integration/test_mp4_repair.cpp
+        integration/test_proxy_media.cpp
         integration/test_title_backdrops.cpp
         integration/test_video_cutter.cpp
         integration/test_matches.cpp
@@ -77,7 +82,7 @@ ttrally_test(integration_tests
     DEPENDS
         ttrally_alignment_infrastructure ttrally_cutting_infrastructure
         ttrally_highlights_infrastructure ttrally_launcher_infrastructure
-        ttrally_media_infrastructure)
+        ttrally_media_infrastructure ttrally_proxy_infrastructure)
 
 # Architecture: layer rules, plus a self-test proving that violations are detected
 add_test(NAME "architecture: layer dependencies"

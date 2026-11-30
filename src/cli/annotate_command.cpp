@@ -9,6 +9,7 @@
 #include "annotation/infrastructure/csv_annotation_repository.hpp"
 #include "annotation/infrastructure/csv_review_state_store.hpp"
 #include "annotation/infrastructure/seeded_annotation_repository.hpp"
+#include "cli/proxy_command.hpp"
 #include "gui/annotator_app.hpp"
 #include "media/application/frame_prefetcher.hpp"
 #include "media/infrastructure/caching_media_reader.hpp"
@@ -53,6 +54,11 @@ AnnotateCommand::AnnotateCommand(CLI::App& app)
                          "Video decoding (cpu is fastest for stepping through frames)")
         ->check(CLI::IsMember(media::decode_backend_names()))
         ->capture_default_str();
+    command_->add_option("--proxy", proxy_,
+                         "Small copy of the video (see `ttrally proxy`) shown instead of the "
+                         "original, made first if it is missing or out of date; scrubbing is "
+                         "only smooth with it. Empty: the original");
+    command_->add_flag("--no-proxy", no_proxy_, "Show the original even if --proxy is given");
     command_->add_option("--display-height", display_height_,
                          "Height frames are decoded at for display")
         ->check(CLI::Range(144, 4320))
@@ -118,9 +124,19 @@ int AnnotateCommand::run() {
     annotation::AnnotationSession session({video_id_, fps, timestamps.frame_count()}, labels,
                                           items, states);
 
-    // Frame access for display
+    // Frame access for display: the proxy if there is one (frame n is the original's frame n)
+    std::filesystem::path shown = original_;
+    media::VideoTimestamps shown_timestamps = timestamps;
+    if (!proxy_.empty() && !no_proxy_ && ensure_proxy(original_, timestamps, fps, proxy_,
+                                        media::DecodeBackend::Auto, reader, false)) {
+        shown = proxy_;
+        shown_timestamps = *reader.read(proxy_, {.audio_sample_rate = std::nullopt,
+                                                 .video_stream_index = 0})
+                                .video_timestamps;
+        std::cout << "Showing the proxy " << proxy_.string() << std::endl;
+    }
     media::FfmpegFrameDecoderFactory decoders;
-    auto decoder = decoders.open(original_, timestamps,
+    auto decoder = decoders.open(shown, shown_timestamps,
                                  *media::parse_decode_backend(decode_backend_),
                                  {.height = display_height_});
     const std::size_t frame_bytes = media::VideoFrame::bytes_for(decoder->frame_size());

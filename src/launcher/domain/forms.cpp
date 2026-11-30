@@ -249,6 +249,13 @@ CommandForm annotate_form(const VideoEntry& video) {
                              "Default: <segments>.gaps.csv")),
              advanced(option("--annotations-dir", "Labels directory", FieldKind::Directory,
                              in_work_dir(video, {"annotations"}), "data/annotations", "")),
+             advanced(option("--proxy", "Proxy", FieldKind::File,
+                             in_work_dir(video, {"proxy", id + ".mp4"}), "",
+                             "Small copy shown instead of the original, so that scrubbing is "
+                             "smooth; made first if it is missing (see the Proxy tab)")),
+             advanced(flag("--no-proxy", "Show the original",
+                           "Instead of the proxy (slow scrubbing with long keyframe intervals "
+                           "or 4K)")),
              cache_dir(video),
              decode_backend("cpu", "cpu is fastest for stepping (every frame is needed in "
                                    "main memory); auto tries the GPU first"),
@@ -313,6 +320,26 @@ CommandForm detect_form(const VideoEntry& video, const WorkspaceSnapshot& worksp
              advanced(option("--batch", "Batch size", FieldKind::Number, "16", "16", ""))}};
 }
 
+CommandForm proxy_form(const VideoEntry& video) {
+    return {"proxy", "Proxy",
+            "Make a small copy of the video (540p, a keyframe every 10 frames) that annotate and "
+            "refine show instead of the original, so that scrubbing and stepping are smooth "
+            "also with 4K originals. Made once (about 1-2 GB per hour); annotate and refine "
+            "make it themselves if it is missing.",
+            Program::Ttrally, "", "", {"proxy"},
+            {positional("Video", FieldKind::File, video.original, "Original video"),
+             required(option("--out", "Proxy file", FieldKind::File,
+                             in_work_dir(video, {"proxy", video.video_id + ".mp4"}), "", "")),
+             cache_dir(video),
+             decode_backend(),
+             advanced(option("--parallel", "Decoders at the same time", FieldKind::Number, "6",
+                             "6", "Each on its own 20 s section: keeps the GPU busy")),
+             advanced(option("--cpu-helpers", "CPU helpers", FieldKind::Number, "2", "2",
+                             "Software decoders added when the others run on the GPU (the CPU "
+                             "is mostly idle then)")),
+             advanced(flag("--force", "Make again", "Even if the proxy is up to date"))}};
+}
+
 CommandForm refine_form(const VideoEntry& video) {
     const std::string id = video.video_id;
     return {"refine", "Refine",
@@ -329,6 +356,13 @@ CommandForm refine_form(const VideoEntry& video) {
              advanced(option("--annotations-dir", "Refined rallies directory",
                              FieldKind::Directory, in_work_dir(video, {"refined"}),
                              "data/annotations", "Not the labels for training")),
+             advanced(option("--proxy", "Proxy", FieldKind::File,
+                             in_work_dir(video, {"proxy", id + ".mp4"}), "",
+                             "Small copy shown instead of the original, so that scrubbing is "
+                             "smooth; made first if it is missing (see the Proxy tab)")),
+             advanced(flag("--no-proxy", "Show the original",
+                           "Instead of the proxy (slow scrubbing with long keyframe intervals "
+                           "or 4K)")),
              cache_dir(video),
              decode_backend("cpu", "cpu is fastest for stepping (every frame is needed in "
                                    "main memory); auto tries the GPU first"),
@@ -491,7 +525,7 @@ void propose_bitrate(CommandForm& form) {
 std::vector<CommandForm> forms_for(const VideoEntry& video, const WorkspaceSnapshot& workspace) {
     return {align_form(video),           annotate_form(video),
             features_form(video, workspace), detect_form(video, workspace),
-            refine_form(video),          cut_form(video),
+            proxy_form(video),           refine_form(video),          cut_form(video),
             highlights_form(video, workspace), train_form(workspace)};
 }
 

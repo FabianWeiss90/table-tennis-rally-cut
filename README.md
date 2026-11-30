@@ -343,7 +343,7 @@ The videos can lie anywhere, e.g. on an external disk, in one folder per match d
       4808_Weiss-Heinemeier_FHD.MP4  pre-cut versions (a number prefix or a suffix such as
                                      _cut_33_rallies is recognised)
     ttrally-data/                    created by the tool: everything it computes for this day
-      align/  annotations/  features/  detections/  refined/  cuts/  highlights/  cache/
+      align/  annotations/  features/  detections/  proxy/  refined/  cuts/  highlights/  cache/
       scenes.csv  pre-cuts.csv
   ttrally-data/                      shared by all match days
     models/                          image models and trained rally detectors
@@ -424,12 +424,12 @@ the window remembers it and the video selected last (in `~/.config/ttrally/`, on
 `%APPDATA%\ttrally\`).
 
 - **Left:** the videos of the library by match day, with their progress: aligned, labels
-  (complete or in progress), features, detected, cut. Each match day folds open and closed with
+  (complete or in progress), features, detected, proxy, refined, cut. Each match day folds open and closed with
   a click on its name; at the start only the match day of the video selected last is open.
   Below, a preview frame of the selected video; the slider picks another position (the frame is
   decoded in the background).
-- **Right:** a tab per command (align, annotate, features, detect, refine, cut, highlights,
-  train), filled in for
+- **Right:** a tab per command (align, annotate, features, detect, proxy, refine, cut,
+  highlights, train), filled in for
   the selected video: its pre-cut version, its id (suggested from the file name, e.g.
   `Weiss-Heinemeier_FHD.MP4` → `weiss-heinemeier`), the paths in the match day's
   `ttrally-data/`, and suggestions such as the image models and detectors in the library's
@@ -444,7 +444,7 @@ the window remembers it and the video selected last (in `~/.config/ttrally/`, on
   cancelled. The exact command line is shown above the button and can be copied. The list of
   videos is updated when a command has finished.
 - **Whole match day:** the first entry under each match day chooses the match day as a whole.
-  The tabs align, features, detect and cut then show only the settings that are the same for
+  The tabs align, features, detect, proxy and cut then show only the settings that are the same for
   every game and **Compute all / Compute missing**: the command for every game of the match day,
   one after another, or only for those without its result yet. Settings changed there (e.g. the
   bit rate) apply to all games; paths and ids follow each game. Games without the input are
@@ -453,8 +453,10 @@ the window remembers it and the video selected last (in `~/.config/ttrally/`, on
   all" computes the features again even if they are current. Annotate and refine need a single
   game; train is the same as for a video. The **Matches** tab (first) joins the files of a match
   recorded in several parts, see [Matches of several files](#matches-of-several-files).
-- **Pipeline** (only for a whole match day): ticks for the steps align, features, detect and cut
-  (default features → detect → cut), run for every game: all steps of one game, then the next.
+- **Pipeline** (only for a whole match day): ticks for the steps align, features, detect, proxy
+  and cut (default features → detect → proxy; cut only when ticked, usually after refining),
+  run for every game: all steps of one game,
+  then the next. The proxy only runs if it is missing and makes no other step run again.
   Each step uses the settings of its own tab. "Compute missing" starts each game at its first
   ticked step without a result and runs the later ones too (they would be out of date
   otherwise); "Compute all" runs every ticked step again. A failed step skips the rest of its
@@ -628,7 +630,7 @@ CSV), `--annotations-dir` (labels and review progress, default `data/annotations
 `--decode-backend` (default `cpu`: the window needs every frame in main memory, and copying them
 back from the GPU makes VAAPI about 3 times slower here), `--display-height` (default 1080) and
 `--frame-memory` (MB of main memory for decoded frames, default 3072, about 16 s of Full HD
-frames at 3.1 MB each). The window keeps at least 2 s before and after the current frame decoded
+frames at 3.1 MB each; with the proxy about four times as long). The window keeps at least 2 s before and after the current frame decoded
 (4 s ahead while playing), and a gap of up to 10 s as a whole once it is opened (about 1.9 GB). Going
 back is as smooth as going forward, also right after jumping to a segment or gap: the frames
 from the keyframe before the target are kept, and the earlier ones are decoded one keyframe
@@ -636,6 +638,39 @@ interval at a time, nearest first, while you step.
 
 Saved rallies must follow the annotation rules below; the window refuses, for example,
 overlapping rallies or an end before the start.
+
+#### Proxy: smooth scrubbing, also with 4K
+
+Camera videos have a keyframe only every half second or so, so showing any frame means decoding
+everything from the keyframe before it; with 4K originals that is so slow that dragging on the
+timeline stalls ("decoding..."), on the GPU as well. `--proxy <file>` makes the window show a
+small copy of the video instead: 540p, a keyframe every 10 frames, MPEG-4 Part 2 (FFmpeg's own
+encoder), so that any frame is there in a few milliseconds. Frame n of the proxy is frame n of
+the original, so labels and refined rallies are the same either way; `cut` and `highlights`
+always read the original.
+
+```sh
+ttrally proxy data/original.mp4 --out data/proxy/<video_id>.mp4
+ttrally annotate data/original.mp4 --segments data/align/<video_id>.csv \
+    --proxy data/proxy/<video_id>.mp4
+```
+
+`annotate` makes the proxy itself first if it is missing, older than the original or has another
+number of frames. Making it takes one pass over the original and about 1 to 2.5 GB per hour of
+video. The video is made in sections of 20 s, several at the same time: one decoder alone waits
+for every frame, so `--parallel` decoders (default 6, with `--decode-backend auto` on the GPU)
+each take the next free section, and if they run on the GPU, `--cpu-helpers` software decoders
+(default 2) join in, since the CPU is mostly idle then. A 4 min 4K HEVC test clip (RX 7800 XT,
+24 threads) took 2.3x real time with one decoder and 7.9x with the defaults, i.e. about 8 minutes
+per hour of video. At the end the sections are joined into one file (packets copied, no
+re-encoding). A frame the decoder cannot deliver is filled with the one before it (and
+reported), so the frame numbers never shift. The proxy is written under a temporary name
+(`.part`) and renamed when complete; cancelled, it leaves no files behind.
+
+In the launcher, annotate and refine pass `<match day>/ttrally-data/proxy/<video_id>.mp4`
+(under "Advanced"; tick "Show the original" or pass `--no-proxy` to do without), the **Proxy**
+tab makes it on its own (decoders and CPU helpers under "Advanced"), and for a whole match day
+it is a step of the pipeline (Compute missing makes the missing ones).
 
 ### `features`
 

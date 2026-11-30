@@ -210,7 +210,8 @@ void OutputCloser::operator()(AVFormatContext* context) const noexcept {
     avformat_free_context(context);
 }
 
-Output::Output(const std::filesystem::path& path) : path_(path) {
+Output::Output(const std::filesystem::path& path, bool fast_start)
+    : path_(path), fast_start_(fast_start) {
     AVFormatContext* raw = nullptr;
     ff::check(avformat_alloc_output_context2(&raw, nullptr, "mp4", ff::path_to_utf8(path).c_str()),
               "output format");
@@ -249,7 +250,9 @@ void Output::open() {
 
 void Output::write_header() {
     AVDictionary* options = nullptr;
-    av_dict_set(&options, "movflags", "+faststart", 0); // playable while downloading
+    if (fast_start_) {
+        av_dict_set(&options, "movflags", "+faststart", 0); // playable while downloading
+    }
     const int result = avformat_write_header(context_.get(), &options);
     av_dict_free(&options);
     ff::check(result, "output header");
@@ -328,7 +331,8 @@ VideoFormat limited_to(VideoFormat format, int max_height) {
 }
 
 std::optional<VideoEncoder> VideoEncoder::open(const std::string& name, const VideoFormat& format,
-                                               std::int64_t bitrate) {
+                                               std::int64_t bitrate,
+                                               const EncoderTuning& tuning) {
     const AVCodec* codec = avcodec_find_encoder_by_name(name.c_str());
     if (codec == nullptr) {
         return std::nullopt;
@@ -346,7 +350,14 @@ std::optional<VideoEncoder> VideoEncoder::open(const std::string& name, const Vi
     context->bit_rate = bitrate;
     context->rc_max_rate = 0;
     context->gop_size =
-        static_cast<int>(std::lround(kKeyframeIntervalS * av_q2d(format.frame_rate)));
+        tuning.keyframe_interval > 0
+            ? tuning.keyframe_interval
+            : static_cast<int>(std::lround(kKeyframeIntervalS * av_q2d(format.frame_rate)));
+    if (tuning.quantizer > 0) {
+        context->flags |= AV_CODEC_FLAG_QSCALE;
+        context->global_quality = FF_QP2LAMBDA * tuning.quantizer;
+    }
+    context->thread_count = tuning.threads;
     // Keep the source's colours (camera footage is often full range BT.709)
     context->color_range = format.full_range ? AVCOL_RANGE_JPEG : AVCOL_RANGE_MPEG;
     context->colorspace = format.colorspace;

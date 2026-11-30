@@ -21,15 +21,17 @@ enum class BatchScope {
 };
 
 /// The steps a pipeline can run for every game of a match day, in their order.
-inline constexpr std::array<std::string_view, 4> kPipelineSteps{"align", "features", "detect",
-                                                                 "cut"};
+inline constexpr std::array<std::string_view, 5> kPipelineSteps{"align", "features", "detect",
+                                                                 "proxy", "cut"};
 
-/// The steps a pipeline runs unless the user chooses others: features, detect, cut.
+/// The steps a pipeline runs unless the user chooses others: features, detect, proxy (cut only
+/// when ticked: it needs the rallies refined first).
 [[nodiscard]] std::vector<std::string> default_pipeline();
 
 /// The ticked `steps` (in the order of kPipelineSteps) a pipeline runs for a video: with All
 /// every one; with Missing those from the first one without its result on (a step that runs
-/// makes the results of the later ones stale).
+/// makes the results of the later ones stale), except the proxy, which runs only if it is
+/// missing and makes nothing stale.
 [[nodiscard]] std::vector<std::string> pipeline_for(std::span<const std::string> steps,
                                                     const VideoEntry& video, BatchScope scope);
 
@@ -40,7 +42,7 @@ inline constexpr std::array<std::string_view, 4> kPipelineSteps{"align", "featur
                                                        const WorkspaceSnapshot& workspace);
 
 /// Whether a command can run for all videos of a match day at once (align, features, detect,
-/// cut; not annotate, which needs the user, nor train, which takes all videos anyway).
+/// proxy, cut; not annotate, which needs the user, nor train, which takes all videos anyway).
 [[nodiscard]] bool supports_batch(std::string_view command);
 
 /// Whether the command's result exists for the video.

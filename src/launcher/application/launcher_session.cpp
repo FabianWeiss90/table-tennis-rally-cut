@@ -19,7 +19,13 @@ constexpr std::string_view kAnnotateForm = "annotate"; ///< depends on the pre-c
 constexpr std::string_view kPreCutField = "Pre-cut video";
 constexpr std::string_view kFeaturesForm = "features";
 constexpr std::string_view kRecomputeFlag = "--force"; ///< features are kept unless forced
+constexpr std::string_view kProxyForm = "proxy";
 constexpr std::string_view kPipeline = "pipeline";
+
+/// Whether the command keeps a current result unless forced (so "Compute all" forces it).
+bool recomputes(std::string_view command) {
+    return command == kFeaturesForm || command == kProxyForm;
+}
 
 const CommandForm& form_named(const std::vector<CommandForm>& forms, std::string_view name) {
     const auto it = std::ranges::find(forms, name, &CommandForm::name);
@@ -303,7 +309,7 @@ void LauncherSession::run_batch(const CommandForm& form, BatchScope scope) {
             continue;
         }
         QueuedCommand command{video.original, video.video_id, form, unedited,
-                              scope == BatchScope::All && form.name == kFeaturesForm};
+                              scope == BatchScope::All && recomputes(form.name)};
         std::string reason;
         if (!prepare(command, reason)) {
             skipped.push_back(std::format("{} ({})", video.video_id, reason));
@@ -341,7 +347,7 @@ void LauncherSession::run_pipeline(BatchScope scope) {
         for (const std::string& step : steps) {
             queue_.push_back({video.original, std::format("{}: {}", video.video_id, step),
                               form_named(forms_, step), form_named(proposed, step),
-                              scope == BatchScope::All && step == kFeaturesForm});
+                              scope == BatchScope::All && recomputes(step)});
         }
     }
     start_batch(std::string(kPipeline),

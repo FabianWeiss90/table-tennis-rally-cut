@@ -38,7 +38,9 @@ using OutputPtr = std::unique_ptr<AVFormatContext, OutputCloser>;
 /// The MP4 file being written: created first, its header written once all streams exist.
 class Output {
   public:
-    explicit Output(const std::filesystem::path& path);
+    /// With `fast_start`, the index (moov) is moved to the front when finished: playable while
+    /// downloading, but the whole file is copied once more at the end.
+    explicit Output(const std::filesystem::path& path, bool fast_start = true);
 
     [[nodiscard]] AVStream* add_stream();
     /// The H.264/H.265 stream's header box is built from the parameter sets in its first packet
@@ -46,7 +48,7 @@ class Output {
     /// wrong; the file header then waits for that packet. H.265 is tagged hvc1, which Apple's
     /// players need.
     void take_parameter_sets_from_stream(AVStream* stream);
-    /// Creates the folder and writes the header (moov first: playable while downloading).
+    /// Creates the folder and writes the header.
     void open();
     void write(AVPacket& packet);
     void finish();
@@ -60,6 +62,7 @@ class Output {
 
     std::filesystem::path path_;
     OutputPtr context_;
+    bool fast_start_ = true;
     AVStream* waits_for_ = nullptr;         ///< stream whose first packet completes the header
     bool header_written_ = false;
     std::vector<media::ff::PacketPtr> held_; ///< packets of other streams before that one
@@ -86,11 +89,19 @@ struct VideoFormat {
 
 class EncoderWatchdog;
 
+/// Settings beyond the bit rate, for videos made for other uses than watching (e.g. proxies).
+struct EncoderTuning {
+    int keyframe_interval = 0; ///< frames from one keyframe to the next; 0: every 2 s
+    int quantizer = 0;         ///< constant quantizer (2 best .. 31) instead of the bit rate; 0: off
+    int threads = 1;           ///< 0: one per core (software encoders)
+};
+
 class VideoEncoder {
   public:
     /// The encoder, or nullopt if it is missing or cannot be opened on this machine.
     static std::optional<VideoEncoder> open(const std::string& name, const VideoFormat& format,
-                                            std::int64_t bitrate);
+                                            std::int64_t bitrate,
+                                            const EncoderTuning& tuning = {});
 
     [[nodiscard]] AVCodecContext* context() const noexcept { return context_.get(); }
     [[nodiscard]] const std::string& name() const noexcept { return name_; }

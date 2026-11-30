@@ -10,6 +10,7 @@ namespace ttrally::launcher {
 namespace {
 
 constexpr std::string_view kOutputFlag = "--out";
+constexpr std::string_view kProxyStep = "proxy";
 
 const Field* find(const CommandForm& form, const Field& like) {
     const auto it = std::ranges::find_if(form.fields, [&](const Field& field) {
@@ -34,6 +35,9 @@ bool step_done(std::string_view command, const VideoEntry& video) {
     if (command == "detect") {
         return video.detected;
     }
+    if (command == "proxy") {
+        return video.proxy;
+    }
     if (command == "cut") {
         return !video.cuts.empty();
     }
@@ -50,17 +54,21 @@ std::string missing_input(std::string_view command, const VideoEntry& video) {
     return {};
 }
 
-std::vector<std::string> default_pipeline() { return {"features", "detect", "cut"}; }
+std::vector<std::string> default_pipeline() { return {"features", "detect", "proxy"}; }
 
 std::vector<std::string> pipeline_for(std::span<const std::string> steps, const VideoEntry& video,
                                       BatchScope scope) {
     std::vector<std::string> planned;
+    bool stale = false; // an earlier step runs, so this one's result is out of date
     for (const std::string_view step : kPipelineSteps) {
         if (std::ranges::find(steps, step) == steps.end()) {
             continue;
         }
-        if (scope == BatchScope::All || !planned.empty() || !step_done(step, video)) {
+        // The proxy depends only on the original, and nothing depends on it
+        const bool independent = step == kProxyStep;
+        if (scope == BatchScope::All || (stale && !independent) || !step_done(step, video)) {
             planned.emplace_back(step);
+            stale = stale || !independent;
         }
     }
     return planned;

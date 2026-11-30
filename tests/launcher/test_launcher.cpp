@@ -251,8 +251,9 @@ TEST_CASE("refine opens the annotation window on the detections") {
           std::vector<std::string>{"annotate", "/lib/day-1/match-a_FHD.mp4", "--detections",
                                    in_library("day-1/ttrally-data/detections/match-a.csv"),
                                    "--video-id", "match-a", "--annotations-dir",
-                                   in_library("day-1/ttrally-data/refined"), "--cache-dir",
-                                   in_library("day-1/ttrally-data/cache")});
+                                   in_library("day-1/ttrally-data/refined"), "--proxy",
+                                   in_library("day-1/ttrally-data/proxy/match-a.mp4"),
+                                   "--cache-dir", in_library("day-1/ttrally-data/cache")});
     CHECK_FALSE(supports_batch("refine"));
 }
 
@@ -377,7 +378,7 @@ TEST_CASE("the ticked training videos survive choosing another video and rescans
     FakeScanner scanner;
     FakeRunner runner;
     LauncherSession session(scanner, runner, "ttrally", ".", "/lib");
-    auto train = [&]() -> CommandForm& { return session.forms()[7]; };
+    auto train = [&]() -> CommandForm& { return session.forms()[8]; };
     REQUIRE(train().name == "train");
     train().field("--videos")->value = "day-1/match-b\nday-2/match-c\n";
     session.select_video(1);
@@ -393,7 +394,7 @@ TEST_CASE("the session runs a command and reports its result") {
     LauncherSession session(scanner, runner, "/bin/ttrally", "/project", "/lib");
     CHECK(scanner.scanned == "/lib");
     REQUIRE(session.selected_video() == 0);
-    auto& cut = session.forms()[5];
+    auto& cut = session.forms()[6];
     REQUIRE(cut.name == "cut");
     cut.field("--before")->value = "3";
 
@@ -416,7 +417,7 @@ TEST_CASE("the session runs a command and reports its result") {
     CHECK_FALSE(session.running());
     CHECK(session.status() == "cut failed (exit code 1)");
     CHECK(scanner.scans == 2); // rescanned after the command
-    CHECK(session.forms()[5].field("--before")->value == "3"); // edits survive the rescan
+    CHECK(session.forms()[6].field("--before")->value == "3"); // edits survive the rescan
 }
 
 TEST_CASE("a pre-cut video chosen in the align form is kept for the video") {
@@ -555,17 +556,24 @@ TEST_CASE("which steps a batch can run, has done and lacks the input for") {
 
 TEST_CASE("a pipeline plans per video the ticked steps still to do") {
     VideoEntry entry = video("match-a");
-    const std::vector<std::string> steps = default_pipeline();
-    CHECK(steps == std::vector<std::string>{"features", "detect", "cut"});
+    CHECK(default_pipeline() == std::vector<std::string>{"features", "detect", "proxy"});
+    const std::vector<std::string> steps{"features", "detect", "proxy", "cut"};
     CHECK(pipeline_for(steps, entry, BatchScope::Missing) == steps);
     entry.features_model = "dinov2";
     entry.detected = true;
-    CHECK(pipeline_for(steps, entry, BatchScope::Missing) == std::vector<std::string>{"cut"});
+    CHECK(pipeline_for(steps, entry, BatchScope::Missing) ==
+          std::vector<std::string>{"proxy", "cut"});
     CHECK(pipeline_for(steps, entry, BatchScope::All) == steps);
+    entry.proxy = true;
+    CHECK(pipeline_for(steps, entry, BatchScope::Missing) == std::vector<std::string>{"cut"});
     entry.cuts = {"/lib/day-1/ttrally-data/cuts/match-a.mp4"};
     CHECK(pipeline_for(steps, entry, BatchScope::Missing).empty());
-    entry.features_model.clear(); // features again: detect and cut follow
-    CHECK(pipeline_for(steps, entry, BatchScope::Missing) == steps);
+    entry.features_model.clear(); // features again: detect and cut follow, the proxy stays
+    CHECK(pipeline_for(steps, entry, BatchScope::Missing) ==
+          std::vector<std::string>{"features", "detect", "cut"});
+    entry.features_model = "dinov2";
+    entry.proxy = false; // a missing proxy makes nothing else stale
+    CHECK(pipeline_for(steps, entry, BatchScope::Missing) == std::vector<std::string>{"proxy"});
     // In the order of the steps, whatever order they were ticked in
     const std::vector<std::string> ticked{"cut", "align"};
     CHECK(pipeline_for(ticked, video("match-b"), BatchScope::All) ==
@@ -613,6 +621,7 @@ TEST_CASE("a pipeline runs the steps for one video after another") {
     FakeRunner runner;
     LauncherSession session(scanner, runner, "ttrally", ".", "/lib");
     session.select_match_day("day-1");
+    session.pipeline_steps() = {"features", "detect", "proxy", "cut"};
     // match-b has detections and complete labels already
     for (CommandForm& form : session.forms()) {
         if (form.name == "cut") {
@@ -630,14 +639,17 @@ TEST_CASE("a pipeline runs the steps for one video after another") {
 
     SECTION("only what is missing") {
         session.run_pipeline(BatchScope::Missing);
-        CHECK(session.log().find("match-a: features, detect, cut") != std::string::npos);
-        CHECK(session.log().find("match-b: features, detect, cut") != std::string::npos);
+        CHECK(session.log().find("match-a: features, detect, proxy, cut") != std::string::npos);
+        CHECK(session.log().find("match-b: features, detect, proxy, cut") != std::string::npos);
         CHECK(step_of() == "features");
         CHECK(runner.started.arguments[1] == "/lib/day-1/match-a_FHD.mp4");
         finish(0);
         CHECK(step_of() == "detect");
         // detect writes the detections: cut is filled in for them when its turn comes
         scanner.snapshot.videos[0].detected = true;
+        finish(0);
+        CHECK(step_of() == "proxy");
+        CHECK(runner.started.arguments[3] == in_library("day-1/ttrally-data/proxy/match-a.mp4"));
         finish(0);
         REQUIRE(step_of() == "cut");
         const auto before = std::ranges::find(runner.started.arguments, "--before");
@@ -651,20 +663,26 @@ TEST_CASE("a pipeline runs the steps for one video after another") {
         finish(0);
         finish(0);
         finish(0);
+        finish(0);
         CHECK_FALSE(session.running());
-        CHECK(session.status() == "pipeline finished for 6 steps");
+        CHECK(session.status() == "pipeline finished for 8 steps");
     }
     SECTION("a failed step skips the rest of its video") {
         session.run_pipeline(BatchScope::All);
         finish(1); // features of match-a
-        CHECK(session.log().find("Not run: match-a: detect, match-a: cut") != std::string::npos);
+        CHECK(session.log().find("Not run: match-a: detect, match-a: proxy, match-a: cut") !=
+              std::string::npos);
         CHECK(step_of() == "features");
         CHECK(runner.started.arguments[1] == "/lib/day-1/match-b_FHD.mp4");
         finish(0);
         finish(0);
+        CHECK(step_of() == "proxy");
+        CHECK(std::ranges::find(runner.started.arguments, "--force") !=
+              runner.started.arguments.end()); // "all" makes it again
+        finish(0);
         finish(0);
         CHECK_FALSE(session.running());
-        CHECK(session.status() == "pipeline failed for 1 of 4 steps: match-a: features");
+        CHECK(session.status() == "pipeline failed for 1 of 5 steps: match-a: features");
     }
     SECTION("a step without its input is skipped by itself") {
         session.pipeline_steps() = {"align", "features"};

@@ -173,6 +173,15 @@ ttrally_layer(ttrally_cutting_infrastructure
     DEPENDS ttrally_cutting_application ttrally_media_infrastructure
         ttrally_annotation_infrastructure ttrally_ffmpeg)
 
+# Proxy context (small copies of the originals for smooth scrubbing in the annotation window)
+ttrally_layer(ttrally_proxy_application
+    SOURCES proxy/application/make_proxy.cpp
+    DEPENDS ttrally_media_application)
+
+ttrally_layer(ttrally_proxy_infrastructure
+    SOURCES proxy/infrastructure/ffmpeg_proxy_writer.cpp
+    DEPENDS ttrally_proxy_application ttrally_cutting_infrastructure ttrally_ffmpeg)
+
 # Highlights context (highlight videos of a game or a match day)
 find_package(Stb REQUIRED)
 find_package(NanoSVG CONFIG REQUIRED)
@@ -302,6 +311,7 @@ add_executable(ttrally
     cli/devices_command.cpp
     cli/highlights_command.cpp
     cli/main.cpp
+    cli/proxy_command.cpp
     cli/repair_mp4_command.cpp)
 target_link_libraries(ttrally PRIVATE
     ttrally_options
@@ -310,6 +320,7 @@ target_link_libraries(ttrally PRIVATE
     ttrally_cutting_infrastructure
     ttrally_highlights_infrastructure
     ttrally_media_infrastructure
+    ttrally_proxy_infrastructure
     CLI11::CLI11)
 if(TTRALLY_HAS_ORT)
     target_sources(ttrally PRIVATE cli/detect_command.cpp cli/features_command.cpp)

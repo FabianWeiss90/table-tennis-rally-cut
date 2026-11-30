@@ -208,6 +208,25 @@ TEST_CASE("after checking a gap the next open gap is selected") {
     CHECK(session.current_item() == 0);
 }
 
+TEST_CASE("a checked item saves the labels with the progress") {
+    // When refining, the rallies are the detections until saved: only checking gaps must still
+    // leave a label file, or the video would not count as refined
+    Fixture fixture;
+    RallyLabel detected;
+    detected.start_frame = 650;
+    detected.end_frame = 800;
+    fixture.annotations.saved = {detected};
+    auto session = fixture.open();
+    CHECK(fixture.annotations.saves == 0); // opening alone writes nothing
+    session.select_item(0);
+    session.mark_current_reviewed();
+    CHECK(fixture.annotations.saves == 1);
+    CHECK(fixture.annotations.saved.size() == 1);
+    session.select_item(3);
+    session.reject_current();
+    CHECK(fixture.annotations.saves == 2);
+}
+
 TEST_CASE("a status for the wrong kind of item is refused with a hint") {
     Fixture fixture;
     auto session = fixture.open();

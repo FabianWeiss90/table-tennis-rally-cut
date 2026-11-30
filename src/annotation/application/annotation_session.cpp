@@ -278,6 +278,9 @@ void AnnotationSession::set_current_status(ReviewStatus status) {
     }
     plan_.set_manual_status(*current_, status);
     plan_.refresh(sheet_);
+    // The labels are saved with the progress: when refining, the rallies come from the
+    // detections until saved, and progress without a label file would count as not refined
+    annotations_.save(sheet_);
     save_states();
 }
 

@@ -767,8 +767,8 @@ ttrally annotate data/original.mp4 --detections data/detections/<video_id>.csv \
   as usual.
 - **Drag** the start or end of a rally on the timeline to move it; the video follows the edge.
   Dragged onto a neighbouring rally, both become one (e.g. the two halves of a split rally).
-- The result is saved in `data/refined/<video_id>.csv` (until the first change the detections
-  are shown). It is kept apart from the labels in `data/annotations/` on purpose: corrected
+- The result is saved in `data/refined/<video_id>.csv` with the first change or checked item
+  (until then the detections are shown). It is kept apart from the labels in `data/annotations/` on purpose: corrected
   detections are good enough for cutting but usually not as exact as labels for training. To
   start again from new detections, delete the refined file and its `.review.csv`.
 

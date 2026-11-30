@@ -134,7 +134,11 @@ class MemoryHighlights final : public highlights::MatchDayHighlights {
     };
     class Rallies final : public highlights::RallySource {
       public:
-        std::optional<highlights::RallyList> rallies(const std::string&) override {
+        std::vector<std::string> sources(const std::string&) override {
+            return {"detections"};
+        }
+        std::optional<highlights::RallyList> rallies(const std::string&,
+                                                     const std::string&) override {
             highlights::RallyList list{.rallies = {}, .fps = 59.94, .source = "detections"};
             for (int i = 0; i < 12; ++i) {
                 list.rallies.push_back({.start_frame = i * 1000,

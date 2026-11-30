@@ -614,7 +614,7 @@ struct WhiteBalancePanel::Impl {
         std::vector<ReferenceRally> list;
         if (days != nullptr) {
             try {
-                if (const auto read = days->rallies(video.work_dir)->rallies(video.video_id)) {
+                if (const auto read = days->rallies(video.work_dir)->rallies(video.video_id, {})) {
                     const double fps = read->fps > 0 ? read->fps : kFallbackFps;
                     for (std::size_t i = 0; i < read->rallies.size(); ++i) {
                         const auto& rally = read->rallies[i];

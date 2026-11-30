@@ -3,6 +3,7 @@
 // The library scanner on a small library, and the process runner with the cmake
 // command-line tool as a portable test program.
 
+#include "cutting/infrastructure/cut_list_choice.hpp"
 #include "launcher/infrastructure/csv_pre_cut_store.hpp"
 #include "launcher/infrastructure/csv_scene_store.hpp"
 #include "launcher/infrastructure/ffmpeg_video_preview.hpp"
@@ -245,3 +246,35 @@ TEST_CASE("the preview shows the frame at a share of the video") {
     fs::remove_all(root);
 }
 
+
+TEST_CASE("cut and highlights take refined rallies whenever there are any") {
+    const fs::path work = temp_dir();
+    const std::string header =
+        "video_id,rally_id,start_frame,end_frame,fps,serve_contact_frame,flags,notes\n";
+    touch(work / "detections" / "m.csv", header + "m,1,10,20,60,,,\n");
+    CHECK(ttrally::cutting::choose_cut_list(work / "annotations", work / "refined",
+                                            work / "detections", "m")
+              .kind == "detections");
+    // Complete labels: every review item done
+    touch(work / "annotations" / "m.csv", header + "m,1,10,20,60,,,\n");
+    touch(work / "annotations" / "m.review.csv", "kind,id,status\ncandidate,0,reviewed\n");
+    CHECK(ttrally::cutting::choose_cut_list(work / "annotations", work / "refined",
+                                            work / "detections", "m")
+              .kind == "complete annotations");
+    // Refined rallies, still being reviewed: they win anyway
+    touch(work / "refined" / "m.csv", header + "m,1,12,22,60,,,\n");
+    touch(work / "refined" / "m.review.csv", "kind,id,status\ngap,0,open\n");
+    const auto refined = ttrally::cutting::choose_cut_list(work / "annotations", work / "refined",
+                                                           work / "detections", "m");
+    CHECK(refined.kind == "refined detections");
+    CHECK(refined.file == work / "refined" / "m.csv");
+    // The others stay available to choose from, the default first
+    std::vector<std::string> kinds;
+    for (const auto& list : ttrally::cutting::available_cut_lists(
+             work / "annotations", work / "refined", work / "detections", "m")) {
+        kinds.push_back(list.kind);
+    }
+    CHECK(kinds == std::vector<std::string>{"refined detections", "complete annotations",
+                                            "detections"});
+    fs::remove_all(work);
+}

@@ -33,10 +33,10 @@ CutCommand::CutCommand(CLI::App& app)
     command_->add_option("--video-id", video_id_,
                          "Video id (default: file name without extension)");
     command_->add_option("--rallies", rallies_,
-                         "Cut list in the label format (default: the annotations "
-                         "<annotations-dir>/<video-id>.csv if they are complete, else the "
-                         "refined detections <refined-dir>/<video-id>.csv, else "
-                         "<detections-dir>/<video-id>.csv)")
+                         "Cut list in the label format (default: the refined detections "
+                         "<refined-dir>/<video-id>.csv if they exist, also partly refined, else "
+                         "the annotations <annotations-dir>/<video-id>.csv if they are complete, "
+                         "else <detections-dir>/<video-id>.csv)")
         ->check(CLI::ExistingFile);
     command_->add_option("--annotations-dir", annotations_dir_,
                          "Where the default looks for annotations")

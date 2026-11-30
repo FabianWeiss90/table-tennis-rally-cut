@@ -51,7 +51,7 @@ ttrally_test(launcher_tests
 
 ttrally_test(launcher_infrastructure_tests
     SOURCES integration/test_launcher_infrastructure.cpp
-    DEPENDS ttrally_launcher_infrastructure)
+    DEPENDS ttrally_launcher_infrastructure ttrally_cutting_infrastructure)
 target_compile_definitions(launcher_infrastructure_tests
     PRIVATE TTRALLY_CMAKE="${CMAKE_COMMAND}")
 

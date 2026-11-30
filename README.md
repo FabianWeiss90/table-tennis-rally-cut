@@ -750,13 +750,13 @@ ttrally cut data/original.mp4 --video-id <video_id> --before 3 --after 1.5
 ```
 
 - **Cut list:** any file in the [label format](#annotation-definitions-and-label-format). By
-  default the annotations `data/annotations/<video_id>.csv` if they are complete (every segment
-  and gap done in `annotate`), since they are exact; otherwise the
-  [refined detections](#refining-detections) `data/refined/<video_id>.csv`, then the detections
-  `data/detections/<video_id>.csv` from `detect` (`--annotations-dir`, `--refined-dir`,
-  `--detections-dir` change where they are looked for). The launcher chooses the same way
-  (annotations still in progress only if there are no detections) and offers the others as
-  suggestions.
+  default the [refined detections](#refining-detections) `data/refined/<video_id>.csv` whenever
+  they exist, also if refining is not finished (they are what was corrected for this video);
+  otherwise the annotations `data/annotations/<video_id>.csv` if they are complete (every segment
+  and gap done in `annotate`), then the detections `data/detections/<video_id>.csv` from
+  `detect` (`--annotations-dir`, `--refined-dir`, `--detections-dir` change where they are
+  looked for). The launcher proposes the same (annotations still in progress only if there is
+  nothing else) and offers the others under "Rallies" to choose from.
   Ignored sections are not rallies and are not cut.
 - **Margins:** `--before` and `--after` (seconds, default 1 before and 1.5 after). Rallies whose margins overlap
   or touch become one continuous section, so nothing is shown twice.
@@ -853,8 +853,12 @@ the whole match day is chosen on the left (one long list, each game's rallies un
 its name, its number of rallies, the length of its game video and its marks; the games are
 collapsed at first, a click on a game's row opens or closes its rallies):
 
-- **The rallies** of the game, numbered, with start and length: those `cut` would use (complete
-  labels, else the refined detections, else the detections).
+- **The rallies** of the game, numbered, with start and length: by default those `cut` would
+  use (the refined detections if any, also partly refined, else complete labels, else the
+  detections). "Rallies from" above a game's list (in the match day list: right click on the
+  game's row) takes them from another cut list of the game instead (complete or unfinished
+  labels, detections, refined detections); the marks move to the overlapping rallies. The
+  choice is kept per game and used for its highlight videos.
 - **Two marks per rally:** *Game* (in the game's highlight video) and *Day* (in the match day's
   highlight video). A match day highlight is also a game highlight; ticking *Day* ticks *Game*,
   not the other way round. "Match day marks the game too" switches this coupling off for a game.

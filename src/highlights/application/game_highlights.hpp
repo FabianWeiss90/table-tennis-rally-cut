@@ -21,9 +21,12 @@ struct GameHighlights {
     Title title;
     double fps = 0.0;
     std::string source; ///< where the rallies come from, e.g. "refined detections"
+    std::string chosen_source{}; ///< the kind of cut list chosen for the game; empty: default
+    std::vector<std::string> sources{}; ///< the kinds the game has, the default first
 };
 
-/// The highlights of a game with the current rallies of its cut list: the marks saved before
+/// The highlights of a game with the current rallies of its cut list (the one chosen for the
+/// game, else the default): the marks saved before
 /// (carried over to changed rallies), or, the first time, the `preselect` longest rallies marked
 /// and the players from the file name as title. Saved at once, so that the stored rallies always
 /// match the cut list. nullopt if the game has no rallies yet.

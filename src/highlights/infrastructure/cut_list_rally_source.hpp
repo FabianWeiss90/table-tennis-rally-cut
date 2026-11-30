@@ -13,7 +13,9 @@ namespace ttrally::highlights {
 class CutListRallySource final : public RallySource {
   public:
     explicit CutListRallySource(std::filesystem::path work_dir);
-    [[nodiscard]] std::optional<RallyList> rallies(const std::string& video_id) override;
+    [[nodiscard]] std::optional<RallyList> rallies(const std::string& video_id,
+                                                   const std::string& source) override;
+    [[nodiscard]] std::vector<std::string> sources(const std::string& video_id) override;
 
   private:
     std::filesystem::path work_dir_;

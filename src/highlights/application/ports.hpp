@@ -22,6 +22,7 @@ struct StoredHighlights {
     std::vector<HighlightRally> rallies;
     bool coupled = true;
     Title title;
+    std::string source{}; ///< the kind of cut list chosen for the rallies; empty: the default
 };
 
 /// Port: the highlight marks of the games of a match day.
@@ -56,13 +57,19 @@ struct RallyList {
     std::string source;                  ///< e.g. "complete labels", "refined detections"
 };
 
-/// Port: the rallies of a game, from the same cut list `cut` uses (complete labels, else the
-/// refined detections, else the detections).
+/// Port: the rallies of a game, from the same cut list `cut` uses (the refined detections if
+/// any, else complete labels, else the detections).
 class RallySource {
   public:
     virtual ~RallySource() = default;
     /// nullopt if the game has neither labels nor detections.
-    [[nodiscard]] virtual std::optional<RallyList> rallies(const std::string& video_id) = 0;
+    /// `source`: the kind of cut list to read (see sources); empty or not available: the
+    /// default one.
+    [[nodiscard]] virtual std::optional<RallyList> rallies(const std::string& video_id,
+                                                           const std::string& source) = 0;
+    /// The kinds of cut lists the game has, the default first, e.g. "refined detections",
+    /// "complete annotations", "detections", "annotations in progress".
+    [[nodiscard]] virtual std::vector<std::string> sources(const std::string& video_id) = 0;
 };
 
 /// How a slow motion clip is shown: every frame `factor` times, and only the section of the

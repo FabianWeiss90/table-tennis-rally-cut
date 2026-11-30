@@ -342,14 +342,15 @@ CommandForm cut_form(const VideoEntry& video) {
     const std::string id = video.video_id;
     const std::string detections = in_work_dir(video, {"detections", id + ".csv"});
     const std::string labels = in_work_dir(video, {"annotations", id + ".csv"});
-    // Complete labels are exact, so they come first; then the refined detections, the
-    // detections; labels still in progress would leave out the rallies not marked yet
+    // Refined rallies first, even if refining is not finished (the user corrected them for
+    // this video); then complete labels, the detections, and labels still in progress (they
+    // would leave out the rallies not marked yet)
     std::vector<std::string> cut_lists;
-    if (video.annotation == AnnotationProgress::Complete) {
-        cut_lists.push_back(labels);
-    }
     if (video.refinement != AnnotationProgress::None) {
         cut_lists.push_back(in_work_dir(video, {"refined", id + ".csv"}));
+    }
+    if (video.annotation == AnnotationProgress::Complete) {
+        cut_lists.push_back(labels);
     }
     if (video.detected) {
         cut_lists.push_back(detections);
@@ -363,8 +364,9 @@ CommandForm cut_form(const VideoEntry& video) {
             {positional("Video", FieldKind::File, video.original, "Original video"),
              with_suggestions(required(option("--rallies", "Rallies", FieldKind::File,
                                               first_or(cut_lists, detections), "",
-                                              "Default: the annotations if complete, else the "
-                                              "refined detections, else the detections")),
+                                              "Default: the refined detections if there are "
+                                              "any (also partly refined), else the annotations "
+                                              "if complete, else the detections")),
                               cut_lists),
              advanced(option("--out-dir", "Output folder", FieldKind::Directory,
                              in_work_dir(video, {"cuts"}), "data/cuts",

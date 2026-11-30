@@ -244,6 +244,7 @@ std::optional<StoredHighlights> CsvHighlightStore::load(const std::string& video
     stored.video = (match_day() / fs::path(value_of(settings, "video"))).lexically_normal();
     stored.coupled = value_of(settings, "coupled") != "0";
     stored.title = read_title(settings, "title", TitlePosition::BottomCenter);
+    stored.source = value_of(settings, "rallies_from");
 
     const std::vector<io::CsvRow> rows = io::read_csv(rallies_file);
     for (std::size_t r = 1; r < rows.size(); ++r) { // row 0 is the header
@@ -279,6 +280,7 @@ void CsvHighlightStore::save(const std::string& video_id, const StoredHighlights
     Settings settings{{"video", (inside ? relative : video).generic_string()},
                       {"coupled", yes_no(highlights.coupled)}};
     put_title(settings, "title", highlights.title);
+    settings["rallies_from"] = highlights.source;
     write_settings(directory_ / (video_id + std::string(kSettingsSuffix)), settings);
     std::vector<io::CsvRow> rows;
     for (const HighlightRally& rally : highlights.rallies) {

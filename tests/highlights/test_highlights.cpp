@@ -63,7 +63,14 @@ class MemoryStore final : public HighlightStore {
 
 class MemoryRallies final : public RallySource {
   public:
-    std::optional<RallyList> rallies(const std::string&) override { return list; }
+    std::optional<RallyList> rallies(const std::string&, const std::string& source) override {
+        requested_source = source;
+        return list;
+    }
+    std::vector<std::string> sources(const std::string&) override {
+        return {"refined detections", "detections"};
+    }
+    std::string requested_source;
     std::optional<RallyList> list;
 };
 
@@ -413,6 +420,20 @@ TEST_CASE("opening a game's highlights") {
         CHECK_FALSE(game->selection.coupled());
         CHECK(game->title.text == "Finale");
         CHECK(store.saved["weiss-ohrstedt"].rallies.size() == 3); // the current rallies
+        CHECK(rallies.requested_source.empty()); // the default cut list
+        CHECK(game->sources == std::vector<std::string>{"refined detections", "detections"});
+    }
+    SECTION("the cut list chosen for the game is kept") {
+        store.saved["weiss-ohrstedt"] = {.video = video,
+                                         .rallies = {rally(200, 239, true, true)},
+                                         .coupled = true,
+                                         .title = {.text = "Finale", .shown = true},
+                                         .source = "detections"};
+        const auto game = open_game_highlights(rallies, store, "weiss-ohrstedt", video, 2);
+        REQUIRE(game);
+        CHECK(rallies.requested_source == "detections");
+        CHECK(game->chosen_source == "detections");
+        CHECK(store.saved["weiss-ohrstedt"].source == "detections");
     }
 }
 

@@ -40,10 +40,28 @@ double label_fps(const std::filesystem::path& file) {
 CutListRallySource::CutListRallySource(std::filesystem::path work_dir)
     : work_dir_(std::move(work_dir)) {}
 
-std::optional<RallyList> CutListRallySource::rallies(const std::string& video_id) {
-    const cutting::CutListChoice choice =
+std::vector<std::string> CutListRallySource::sources(const std::string& video_id) {
+    std::vector<std::string> kinds;
+    for (const auto& list : cutting::available_cut_lists(
+             work_dir_ / "annotations", work_dir_ / "refined", work_dir_ / "detections",
+             video_id)) {
+        kinds.push_back(list.kind);
+    }
+    return kinds;
+}
+
+std::optional<RallyList> CutListRallySource::rallies(const std::string& video_id,
+                                                     const std::string& source) {
+    cutting::CutListChoice choice =
         cutting::choose_cut_list(work_dir_ / "annotations", work_dir_ / "refined",
                                  work_dir_ / "detections", video_id);
+    for (const auto& list : cutting::available_cut_lists(
+             work_dir_ / "annotations", work_dir_ / "refined", work_dir_ / "detections",
+             video_id)) {
+        if (!source.empty() && list.kind == source) {
+            choice = list; // the one chosen for the game
+        }
+    }
     if (!std::filesystem::exists(choice.file)) {
         return std::nullopt;
     }

@@ -913,6 +913,59 @@ struct HighlightsPanel::Impl {
         ImGui::PopID();
     }
 
+    /// What the game's rallies come from, e.g. "default (refined detections)".
+    static std::string source_label(const GameHighlights& marks) {
+        return marks.chosen_source.empty() ? std::format("default ({})", marks.source)
+                                           : marks.chosen_source;
+    }
+
+    /// The kinds of cut lists a game can take its rallies from; a choice reads them again.
+    void draw_source_choices(Game& game) {
+        GameHighlights& marks = *game.highlights;
+        const std::string default_kind = marks.sources.empty() ? marks.source
+                                                               : marks.sources.front();
+        if (ImGui::Selectable(std::format("default ({})", default_kind).c_str(),
+                              marks.chosen_source.empty())) {
+            choose_source(game, {});
+            return;
+        }
+        for (const std::string& kind : marks.sources) {
+            if (ImGui::Selectable(kind.c_str(), kind == marks.chosen_source)) {
+                choose_source(game, kind);
+                return;
+            }
+        }
+    }
+
+    /// Takes the game's rallies from another cut list; the marks move to the overlapping
+    /// rallies.
+    void choose_source(Game& game, const std::string& kind) {
+        GameHighlights& marks = *game.highlights;
+        const std::string before = marks.chosen_source;
+        marks.chosen_source = kind;
+        save(marks);
+        const auto reopen = [&] {
+            return highlights::open_game_highlights(*rallies, *store, game.video.video_id,
+                                                    game.video.original,
+                                                    static_cast<std::size_t>(preselect));
+        };
+        try {
+            std::optional<GameHighlights> opened = reopen();
+            if (!opened) { // that cut list has no rallies: keep the one before
+                error = std::format("{}: the {} have no rallies", game.video.video_id, kind);
+                marks.chosen_source = before;
+                save(marks);
+                opened = reopen();
+            }
+            if (opened) {
+                game.highlights = std::move(opened);
+            }
+        } catch (const std::exception& failure) {
+            error = std::format("{}: {}", game.video.video_id, failure.what());
+        }
+        playing.reset();
+    }
+
     /// The average length of all rallies of a game, in seconds (0 without rallies).
     static double average_length(const GameHighlights& marks) {
         const auto& rallies = marks.selection.rallies();
@@ -938,6 +991,17 @@ struct HighlightsPanel::Impl {
                            marks.selection.day_count());
         ImGui::SetItemTooltip("Average: the length of all rallies of this game (marked or "
                               "not)");
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Rallies from");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(260);
+        if (ImGui::BeginCombo("##source", source_label(marks).c_str())) {
+            draw_source_choices(game);
+            ImGui::EndCombo();
+        }
+        ImGui::SetItemTooltip("Which cut list the rallies come from: by default the refined "
+                              "detections if there are any, else complete labels, else the "
+                              "detections. Marks move to the overlapping rallies");
         const float height = std::max(kMinListHeight, bottom - ImGui::GetCursorScreenPos().y);
         if (!ImGui::BeginTable("##rallies", kRallyColumns,
                                kListFlags | ImGuiTableFlags_Sortable, {0, height})) {
@@ -991,6 +1055,14 @@ struct HighlightsPanel::Impl {
                 game.video.video_id.c_str(),
                 ImGuiTreeNodeFlags_SpanAllColumns | ImGuiTreeNodeFlags_NoTreePushOnOpen |
                     ImGuiTreeNodeFlags_AllowOverlap);
+            if (ImGui::BeginPopupContextItem("##source")) {
+                ImGui::TextDisabled("Rallies from");
+                draw_source_choices(game);
+                ImGui::EndPopup();
+            }
+            ImGui::SetItemTooltip("Click: show or hide its rallies. Right click: where the "
+                                  "rallies come from (%s)",
+                                  source_label(*game.highlights).c_str());
             ImGui::TableSetColumnIndex(kStartColumn);
             ImGui::TextColored(kMuted, "%zu rallies, avg %.1f s", selection.rallies().size(),
                                average_length(*game.highlights));

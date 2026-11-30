@@ -209,7 +209,7 @@ TEST_CASE("forms are filled in for the selected video, with its files in the wor
     auto features = form_named(forms_for(snapshot.videos[0], snapshot), "features");
     CHECK(features.field("--model")->value == "/lib/ttrally-data/models/dinov2-vitb14-fp16.onnx");
 
-    // Cut: complete labels first, then the detections, then labels still in progress
+    // Cut without refined rallies: complete labels, then the detections, then labels in progress
     auto cut_a = form_named(forms_for(snapshot.videos[0], snapshot), "cut");
     CHECK(cut_a.field("--rallies")->value ==
           in_library("day-1/ttrally-data/detections/match-a.csv"));
@@ -228,14 +228,20 @@ TEST_CASE("forms are filled in for the selected video, with its files in the wor
     auto cut_d = form_named(forms_for(in_progress.videos[1], in_progress), "cut");
     CHECK(cut_d.field("--rallies")->value ==
           in_library("day-1/ttrally-data/annotations/match-b.csv"));
-    // Refined detections come before the detections, after complete labels
+    // Refined rallies come first, even partly refined and before complete labels
     auto refined = snapshot;
     refined.videos[0].detected = true;
     refined.videos[0].refinement = AnnotationProgress::InProgress;
     auto cut_e = form_named(forms_for(refined.videos[0], refined), "cut");
+    CHECK(cut_e.field("--rallies")->value ==
+          in_library("day-1/ttrally-data/refined/match-a.csv"));
     CHECK(cut_e.field("--rallies")->suggestions ==
           std::vector<std::string>{in_library("day-1/ttrally-data/refined/match-a.csv"),
                                    in_library("day-1/ttrally-data/detections/match-a.csv")});
+    refined.videos[1].refinement = AnnotationProgress::InProgress; // labels complete too
+    auto cut_f = form_named(forms_for(refined.videos[1], refined), "cut");
+    CHECK(cut_f.field("--rallies")->value ==
+          in_library("day-1/ttrally-data/refined/match-b.csv"));
 }
 
 TEST_CASE("refine opens the annotation window on the detections") {

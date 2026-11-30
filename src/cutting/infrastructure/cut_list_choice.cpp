@@ -23,18 +23,39 @@ bool labels_complete(const std::filesystem::path& annotations_dir, const std::st
 
 } // namespace
 
+std::vector<CutListChoice> available_cut_lists(const std::filesystem::path& annotations_dir,
+                                               const std::filesystem::path& refined_dir,
+                                               const std::filesystem::path& detections_dir,
+                                               const std::string& video_id) {
+    const std::string file = video_id + ".csv";
+    std::vector<CutListChoice> lists;
+    // Refined rallies first: what the user corrected for this video, even if only partly
+    if (std::filesystem::exists(refined_dir / file)) {
+        lists.push_back({refined_dir / file, "refined detections"});
+    }
+    const bool complete = labels_complete(annotations_dir, video_id);
+    if (complete) {
+        lists.push_back({annotations_dir / file, "complete annotations"});
+    }
+    if (std::filesystem::exists(detections_dir / file)) {
+        lists.push_back({detections_dir / file, "detections"});
+    }
+    if (!complete && std::filesystem::exists(annotations_dir / file)) {
+        lists.push_back({annotations_dir / file, "annotations in progress"});
+    }
+    return lists;
+}
+
 CutListChoice choose_cut_list(const std::filesystem::path& annotations_dir,
                               const std::filesystem::path& refined_dir,
                               const std::filesystem::path& detections_dir,
                               const std::string& video_id) {
-    const std::string file = video_id + ".csv";
-    if (labels_complete(annotations_dir, video_id)) {
-        return {annotations_dir / file, "complete annotations"};
+    const auto lists = available_cut_lists(annotations_dir, refined_dir, detections_dir, video_id);
+    // Annotations in progress only when chosen: they would leave out unmarked rallies
+    if (!lists.empty() && lists.front().kind != "annotations in progress") {
+        return lists.front();
     }
-    if (std::filesystem::exists(refined_dir / file)) {
-        return {refined_dir / file, "refined detections"};
-    }
-    return {detections_dir / file, "detections"};
+    return {detections_dir / (video_id + ".csv"), "detections"};
 }
 
 } // namespace ttrally::cutting

@@ -944,6 +944,11 @@ collapsed at first, a click on a game's row opens or closes its rallies):
 - **Two marks per rally:** *Game* (in the game's highlight video) and *Day* (in the match day's
   highlight video). A match day highlight is also a game highlight; ticking *Day* ticks *Game*,
   not the other way round. "Match day marks the game too" switches this coupling off for a game.
+- **Stars:** each rally can be rated with 1 to 5 stars in the *Stars* column (click a star;
+  clicking the highest lit star again removes the rating). Like every column, a click on its
+  header sorts the list by it (best first; in the match day list within each game). Stars are
+  only a rating for choosing; they do not change which rallies go into a video. They are kept
+  with the marks and move with them to changed rallies.
 - **Preselection:** the first time a match day is opened, the longest rallies of every game
   (5 by default) are ticked as game and match day highlights. "This game" and "All games"
   preselect again with the chosen number, "Clear" removes every mark of the game (for the whole
@@ -956,7 +961,12 @@ collapsed at first, a click on a game's row opens or closes its rallies):
   every game has the same number (a game with fewer rallies gives all it has). Game marks stay.
   The result can then be changed by hand.
 - **Average rally length** of each game (all its rallies, marked or not): in the row of each game
-  in the match day list ("12 rallies, avg 5.1 s") and above a game's list.
+  in the match day list ("12, avg 5.1 s": 12 rallies) and above a game's list.
+- **Share of each game in the match day video:** the column *In day video* of the match day
+  list shows in each game's row how long the game is in the match day video, with the margins
+  and slow motions, and its percentage. Each cross-fade counts half for either clip, so the
+  games add up exactly to the match day video's length. The list scrolls sideways when it is
+  narrower than its columns (the game names stay); the divider to the player can be dragged.
 - **Length:** directly above the list, how long the game video and the match day video are
   with the current marks (hh:mm:ss, with the number of rallies and clips): each marked rally
   with the margins, rallies whose margins overlap as one clip, minus the cross-fades between

@@ -178,6 +178,23 @@ TEST_CASE("marks are carried over to changed rallies by their overlap") {
     CHECK(rallies[3] == rally(480, 900));            // shares only 20
 }
 
+TEST_CASE("rallies are rated with up to five stars, which stay with changed rallies") {
+    HighlightSelection selection({rally(0, 99), rally(200, 299)});
+    selection.set_stars(0, 4);
+    selection.set_stars(1, 9); // clamped
+    CHECK(selection.rallies()[0].stars == 4);
+    CHECK(selection.rallies()[1].stars == HighlightRally::kMaxStars);
+    selection.set_stars(1, 0);
+    CHECK(selection.rallies()[1].stars == 0);
+    CHECK_THROWS_AS(selection.set_stars(2, 1), std::out_of_range);
+    // Refined rallies keep the stars of the rally they overlap; new ones are not rated
+    selection.set_stars(1, 3);
+    const auto carried =
+        carry_over_marks({rally(10, 110), rally(500, 600)}, selection.rallies());
+    CHECK(carried[0].stars == 4);
+    CHECK(carried[1].stars == 0);
+}
+
 TEST_CASE("the length of a highlight video follows the marks, margins and cross-fades") {
     const std::vector<HighlightRally> rallies{
         rally(600, 1199, true, true),  // 10 s to 20 s
@@ -201,6 +218,37 @@ TEST_CASE("the length of a highlight video follows the marks, margins and cross-
     CHECK(clip_lengths(rallies, HighlightVideo::Game, margins, 0.0).empty());
     const std::vector<HighlightRally> start{rally(0, 59, true)};
     CHECK(clip_lengths(start, HighlightVideo::Game, margins, kFps)[0] == Approx(2.5));
+}
+
+TEST_CASE("each game's share of the match day video, with margins, slow motions and fades") {
+    const cutting::Margins margins{.before_s = 1.0, .after_s = 1.0};
+    HighlightRally slowed = rally(600, 899, true, true); // 10 s to 15 s: a clip of 7 s
+    slowed.slow = SlowMotion{.start_frame = 600, .end_frame = 659, .factor = 2}; // 2 s shown
+    const std::vector<TimedRally> day{
+        {.game = "a", .rally = slowed, .fps = kFps},
+        {.game = "b", .rally = rally(0, 179), .fps = kFps},       // 3 s, clip from 0 s: 4 s
+        {.game = "b", .rally = rally(6000, 6299), .fps = kFps},   // 5 s: 7 s
+        {.game = "c", .rally = rally(0, 299), .fps = kFps, .already_cut = true}, // 5 s
+    };
+    const auto clips = ordered_clips(day, margins);
+    REQUIRE(clips.size() == 5);
+    CHECK(clips[0].game == "a");
+    CHECK(clips[1].game == "a"); // the slow motion
+    CHECK(clips[1].seconds == Approx(2.0));
+    CHECK(clips[4].game == "c");
+    CHECK(clips[4].seconds == Approx(5.0));
+    const auto shares = game_shares(clips, 0.5);
+    // Clips 7, 2, 4, 7, 5 s; four fades of 0.5 s, half of each on either side
+    CHECK(shares.at("a") == Approx(9.0 - 0.25 - 0.5)); // the first clip fades only out
+    CHECK(shares.at("b") == Approx(11.0 - 0.5 - 0.5));
+    CHECK(shares.at("c") == Approx(5.0 - 0.25));
+    std::vector<double> lengths;
+    for (const GameClip& clip : clips) {
+        lengths.push_back(clip.seconds);
+    }
+    CHECK(shares.at("a") + shares.at("b") + shares.at("c") ==
+          Approx(joined_length(lengths, 0.5)));
+    CHECK(game_shares({}, 0.5).empty());
 }
 
 TEST_CASE("the clips of an already cut game get no margins") {

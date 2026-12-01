@@ -167,6 +167,7 @@ class MemoryHighlights final : public highlights::MatchDayHighlights {
                                         .end_frame = i * 1000 + 100 + 37 * i,
                                         .game = false,
                                         .day = false});
+                list.rallies.back().stars = i % 6; // some rated, to see the stars
             }
             return list;
         }

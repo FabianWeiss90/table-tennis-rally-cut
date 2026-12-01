@@ -31,6 +31,15 @@ std::vector<double> clip_lengths(const std::vector<HighlightRally>& rallies, Hig
 std::vector<double> ordered_clip_lengths(const std::vector<TimedRally>& rallies,
                                          cutting::Margins margins, bool slow_motions) {
     std::vector<double> lengths;
+    for (const GameClip& clip : ordered_clips(rallies, margins, slow_motions)) {
+        lengths.push_back(clip.seconds);
+    }
+    return lengths;
+}
+
+std::vector<GameClip> ordered_clips(const std::vector<TimedRally>& rallies,
+                                    cutting::Margins margins, bool slow_motions) {
+    std::vector<GameClip> clips;
     std::size_t begin = 0;
     while (begin < rallies.size()) {
         std::size_t end = begin + 1;
@@ -44,20 +53,47 @@ std::vector<double> ordered_clip_lengths(const std::vector<TimedRally>& rallies,
             rally.game = rally.day = true; // all of the run count
             run.push_back(rally);
         }
-        const auto own =
-            clip_lengths(run, HighlightVideo::Game,
-                         game_margins(margins, rallies[begin].already_cut), rallies[begin].fps);
-        lengths.insert(lengths.end(), own.begin(), own.end());
+        const std::string& game = rallies[begin].game;
+        for (const double seconds :
+             clip_lengths(run, HighlightVideo::Game,
+                          game_margins(margins, rallies[begin].already_cut),
+                          rallies[begin].fps)) {
+            clips.push_back({game, seconds});
+        }
         for (const HighlightRally& rally : run) {
             if (slow_motions && rally.slow && rallies[begin].fps > 0) {
-                lengths.push_back(static_cast<double>(rally.slow->frame_count() *
-                                                      rally.slow->factor) /
-                                  rallies[begin].fps);
+                clips.push_back({game, static_cast<double>(rally.slow->frame_count() *
+                                                           rally.slow->factor) /
+                                           rallies[begin].fps});
             }
         }
         begin = end;
     }
-    return lengths;
+    return clips;
+}
+
+namespace {
+
+/// How long two neighbouring clips overlap in the cross-fade between them (as the renderer).
+double overlap(double crossfade_s, double before, double after) {
+    return std::min({std::max(0.0, crossfade_s), before / 2, after / 2});
+}
+
+} // namespace
+
+std::map<std::string, double> game_shares(std::span<const GameClip> clips, double crossfade_s) {
+    std::map<std::string, double> shares;
+    for (std::size_t i = 0; i < clips.size(); ++i) {
+        double seconds = clips[i].seconds;
+        if (i > 0) {
+            seconds -= overlap(crossfade_s, clips[i - 1].seconds, clips[i].seconds) / 2;
+        }
+        if (i + 1 < clips.size()) {
+            seconds -= overlap(crossfade_s, clips[i].seconds, clips[i + 1].seconds) / 2;
+        }
+        shares[clips[i].game] += seconds;
+    }
+    return shares;
 }
 
 double joined_length(std::span<const double> clips, double crossfade_s) {
@@ -65,7 +101,7 @@ double joined_length(std::span<const double> clips, double crossfade_s) {
     for (std::size_t i = 0; i < clips.size(); ++i) {
         total += clips[i];
         if (i > 0) {
-            total -= std::min({std::max(0.0, crossfade_s), clips[i - 1] / 2, clips[i] / 2});
+            total -= overlap(crossfade_s, clips[i - 1], clips[i]);
         }
     }
     return total;

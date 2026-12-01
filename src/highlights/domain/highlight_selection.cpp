@@ -44,6 +44,10 @@ void HighlightSelection::set_slow_motion(std::size_t index, std::optional<SlowMo
     rallies_.at(index).slow = slow;
 }
 
+void HighlightSelection::set_stars(std::size_t index, int stars) {
+    rallies_.at(index).stars = std::clamp(stars, 0, HighlightRally::kMaxStars);
+}
+
 void HighlightSelection::set_day(std::size_t index, bool marked) {
     HighlightRally& rally = rallies_.at(index);
     rally.day = marked;
@@ -108,6 +112,7 @@ std::vector<HighlightRally> carry_over_marks(std::vector<HighlightRally> rallies
             2 * best_shared >= std::min(rally.frame_count(), best->frame_count())) {
             rally.game = best->game;
             rally.day = best->day;
+            rally.stars = best->stars;
             // A slow motion stays if it still lies in the rally (with a margin of a second
             // or so either side, which the frames cannot tell; the rally itself is the limit)
             if (best->slow && best->slow->end_frame > rally.start_frame &&
@@ -117,6 +122,7 @@ std::vector<HighlightRally> carry_over_marks(std::vector<HighlightRally> rallies
         } else {
             rally.game = false;
             rally.day = false;
+            rally.stars = 0;
         }
     }
     return rallies;

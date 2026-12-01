@@ -20,6 +20,7 @@
 #include <future>
 #include <imgui.h>
 #include <map>
+#include <numbers>
 #include <numeric>
 #include <optional>
 #include <sstream>
@@ -42,6 +43,10 @@ constexpr const char* kOrderWindow = "Order of the rallies";
 constexpr double kDefaultSlowSeconds = 1.5; ///< of a new slow motion, from the rally's start
 constexpr double kMinSection = 0.05;        ///< the smallest section of a slow motion
 const ImU32 kSectionColor = IM_COL32(255, 210, 60, 255);
+const ImU32 kStarLit = IM_COL32(255, 200, 40, 255);
+const ImU32 kStarHover = IM_COL32(255, 225, 130, 255);
+const ImU32 kStarUnlit = IM_COL32(150, 150, 150, 200);
+constexpr float kStarRadius = 0.42F; ///< of a star's cell
 constexpr const char* kOrderPayload = "RALLY_ORDER";
 constexpr int kOrderColumns = 6;
 constexpr float kOrderWindowWidth = 620.0F;
@@ -810,9 +815,11 @@ struct HighlightsPanel::Impl {
         kNumberColumn,
         kStartColumn,
         kLengthColumn,
+        kDayShareColumn, ///< only shown in the match day list (empty for a rally)
         kGameColumn,
         kDayColumn,
-        kRallyColumns = 6,
+        kStarsColumn,
+        kRallyColumns = 8,
     };
 
     /// Indices of the rallies in the order the clicked column header asks for (by time when
@@ -834,6 +841,8 @@ struct HighlightsPanel::Impl {
                 return rally.game ? 1 : 0;
             case kDayColumn:
                 return rally.day ? 1 : 0;
+            case kStarsColumn:
+                return rally.stars;
             default:
                 return static_cast<std::int64_t>(i); // # and Start: by time
             }
@@ -850,21 +859,84 @@ struct HighlightsPanel::Impl {
         ImGuiTableFlags_SizingFixedFit;
 
     /// The columns of a rally list, sorted by clicking their headers (lengths and marks first
-    /// in descending order).
-    static void setup_rally_columns() {
+    /// in descending order); `match_day`: with the share of each game in the match day video.
+    static void setup_rally_columns(bool match_day) {
         constexpr ImGuiTableColumnFlags descending = ImGuiTableColumnFlags_PreferSortDescending;
-        ImGui::TableSetupScrollFreeze(0, 1);
+        ImGui::TableSetupScrollFreeze(match_day ? 1 : 0, 1); // the names stay when scrolling
         ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_DefaultSort, 0.0F, kNumberColumn);
         ImGui::TableSetupColumn("Start", ImGuiTableColumnFlags_None, 0.0F, kStartColumn);
         ImGui::TableSetupColumn("Length", descending, 0.0F, kLengthColumn);
+        ImGui::TableSetupColumn("In day video",
+                                ImGuiTableColumnFlags_NoSort |
+                                    (match_day ? ImGuiTableColumnFlags_None
+                                               : ImGuiTableColumnFlags_Disabled),
+                                0.0F, kDayShareColumn);
         ImGui::TableSetupColumn("Game", descending, 0.0F, kGameColumn);
         ImGui::TableSetupColumn("Day", descending, 0.0F, kDayColumn);
-        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch |
+        ImGui::TableSetupColumn("Stars", descending, 0.0F, kStarsColumn);
+        // The match day list scrolls sideways (its game rows are wide), where a column cannot
+        // stretch
+        ImGui::TableSetupColumn("", (match_day ? ImGuiTableColumnFlags_WidthFixed
+                                               : ImGuiTableColumnFlags_WidthStretch) |
                                         ImGuiTableColumnFlags_NoSort);
         ImGui::TableHeadersRow();
     }
 
-    /// One rally of a game in a list: number, start, length, both marks and play.
+    /// Five stars side by side; a click on one rates with that many, a click on the highest
+    /// lit one removes the rating. True when `stars` changed.
+    static bool star_rating(int& stars) {
+        const float size = ImGui::GetFrameHeight();
+        const ImVec2 origin = ImGui::GetCursorScreenPos();
+        ImGui::InvisibleButton("##stars", {size * highlights::HighlightRally::kMaxStars, size});
+        const bool hovered = ImGui::IsItemHovered();
+        const float x = ImGui::GetIO().MousePos.x - origin.x;
+        const int pointed =
+            hovered ? std::clamp(static_cast<int>(x / size) + 1, 1,
+                                 highlights::HighlightRally::kMaxStars)
+                    : 0;
+        bool changed = false;
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
+            stars = pointed == stars ? 0 : pointed;
+            changed = true;
+        }
+        const int lit = hovered ? pointed : stars;
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        for (int s = 0; s < highlights::HighlightRally::kMaxStars; ++s) {
+            const ImVec2 centre{origin.x + size * (static_cast<float>(s) + 0.5F),
+                                origin.y + size * 0.5F};
+            draw_star(*draw, centre, size * kStarRadius, s < lit,
+                      hovered ? kStarHover : kStarLit);
+        }
+        if (hovered) {
+            const std::string tip =
+                pointed == stars ? std::string("Click: remove the rating")
+                                 : std::format("Click: rate with {} star{}", pointed,
+                                               pointed == 1 ? "" : "s");
+            ImGui::SetTooltip("%s", tip.c_str());
+        }
+        return changed;
+    }
+
+    /// A five-pointed star, filled when lit, else only its outline.
+    static void draw_star(ImDrawList& draw, ImVec2 centre, float radius, bool lit, ImU32 color) {
+        constexpr int kPoints = 5;
+        constexpr float kInner = 0.45F; ///< inner corners, as share of the radius
+        std::array<ImVec2, 2 * kPoints> corners{};
+        for (std::size_t c = 0; c < corners.size(); ++c) {
+            const float angle = std::numbers::pi_v<float> *
+                                (static_cast<float>(c) / kPoints - 0.5F);
+            const float r = c % 2 == 0 ? radius : radius * kInner;
+            corners[c] = {centre.x + r * std::cos(angle), centre.y + r * std::sin(angle)};
+        }
+        if (lit) {
+            draw.AddConcavePolyFilled(corners.data(), static_cast<int>(corners.size()), color);
+        } else {
+            draw.AddPolyline(corners.data(), static_cast<int>(corners.size()), kStarUnlit,
+                             ImDrawFlags_Closed, 1.0F);
+        }
+    }
+
+    /// One rally of a game in a list: number, start, length, both marks, stars and play.
     void draw_rally_row(Game& game, std::size_t i, cutting::Margins margins) {
         GameHighlights& marks = *game.highlights;
         const double fps = marks.fps > 0 ? marks.fps : kFallbackFps;
@@ -888,6 +960,7 @@ struct HighlightsPanel::Impl {
             io::format_clock(static_cast<double>(rally.start_frame) / fps).c_str());
         ImGui::TableNextColumn();
         ImGui::Text("%.1f s", static_cast<double>(rally.frame_count()) / fps);
+        ImGui::TableNextColumn(); // its game's share of the match day video: in the game's row
         ImGui::TableNextColumn();
         bool game_mark = rally.game;
         if (ImGui::Checkbox("##game", &game_mark)) {
@@ -902,6 +975,12 @@ struct HighlightsPanel::Impl {
             save(marks);
         }
         ImGui::SetItemTooltip("Match day highlight");
+        ImGui::TableNextColumn();
+        int stars = rally.stars;
+        if (star_rating(stars)) {
+            marks.selection.set_stars(i, stars);
+            save(marks);
+        }
         ImGui::TableNextColumn();
         if (ImGui::SmallButton(">")) {
             playing = {game.video.key(), i};
@@ -1008,7 +1087,7 @@ struct HighlightsPanel::Impl {
                                kListFlags | ImGuiTableFlags_Sortable, {0, height})) {
             return;
         }
-        setup_rally_columns();
+        setup_rally_columns(false);
         for (const std::size_t i :
              sorted_rallies(marks.selection.rallies(), ImGui::TableGetSortSpecs())) {
             draw_rally_row(game, i, margins);
@@ -1022,11 +1101,18 @@ struct HighlightsPanel::Impl {
     void draw_day_rallies(cutting::Margins margins, double crossfade_s, float bottom) {
         const float height = std::max(kMinListHeight, bottom - ImGui::GetCursorScreenPos().y);
         if (!ImGui::BeginTable("##day_rallies", kRallyColumns,
-                               kListFlags | ImGuiTableFlags_Sortable, {0, height})) {
+                               kListFlags | ImGuiTableFlags_Sortable | ImGuiTableFlags_ScrollX,
+                               {0, height})) {
             return;
         }
-        setup_rally_columns();
+        setup_rally_columns(true);
         const ImGuiTableSortSpecs* specs = ImGui::TableGetSortSpecs();
+        const std::map<std::string, double> shares =
+            highlights::game_shares(day_clips(margins), crossfade_s);
+        double day_s = 0.0; // the shares add up to the match day video
+        for (const auto& [id, seconds] : shares) {
+            day_s += seconds;
+        }
         // The games in the order they were recorded, as in the match day video
         std::vector<Game*> by_time;
         for (Game& game : games) {
@@ -1065,7 +1151,7 @@ struct HighlightsPanel::Impl {
                                   "rallies come from (%s)",
                                   source_label(*game.highlights).c_str());
             ImGui::TableSetColumnIndex(kStartColumn);
-            ImGui::TextColored(kMuted, "%zu rallies, avg %.1f s", selection.rallies().size(),
+            ImGui::TextColored(kMuted, "%zu, avg %.1f s", selection.rallies().size(),
                                average_length(*game.highlights));
             ImGui::SetItemTooltip("Rallies of this game and their average length (marked or "
                                   "not)");
@@ -1080,6 +1166,14 @@ struct HighlightsPanel::Impl {
             ImGui::TableSetColumnIndex(kDayColumn);
             ImGui::Text("%zu", selection.day_count());
             ImGui::SetItemTooltip("Match day highlights of this game");
+            ImGui::TableSetColumnIndex(kDayShareColumn);
+            const auto share = shares.find(game.highlights->video_id);
+            const double share_s = share == shares.end() ? 0.0 : share->second;
+            ImGui::Text("%s (%.0f %%)", length_text(share_s).c_str(),
+                        day_s > 0 ? 100.0 * share_s / day_s : 0.0);
+            ImGui::SetItemTooltip("Time of this game in the match day video: its clips with the "
+                                  "margins and slow motions, each cross-fade counted half for "
+                                  "either side; the games add up to the whole video");
             // Sorted within the game; the game rows keep their order
             if (open) {
                 for (const std::size_t i : sorted_rallies(selection.rallies(), specs)) {
@@ -1137,13 +1231,23 @@ struct HighlightsPanel::Impl {
     /// The clips of a highlight video in its order, in seconds (see in_order).
     [[nodiscard]] std::vector<double> clips_in_order(const Game* only,
                                                      cutting::Margins margins) const {
+        return highlights::ordered_clip_lengths(timed_in_order(only), margins);
+    }
+
+    /// The rallies of a highlight video in its order (see in_order), with their frame rates.
+    [[nodiscard]] std::vector<highlights::TimedRally> timed_in_order(const Game* only) const {
         std::vector<highlights::TimedRally> timed;
         for (const auto& [game, index] : in_order(only)) {
             const GameHighlights& marks = *game->highlights;
             timed.push_back({marks.video_id, marks.selection.rallies()[index],
                              marks.fps > 0 ? marks.fps : kFallbackFps, marks.already_cut});
         }
-        return highlights::ordered_clip_lengths(timed, margins);
+        return timed;
+    }
+
+    /// The clips of the match day video in its order, each with its game.
+    [[nodiscard]] std::vector<highlights::GameClip> day_clips(cutting::Margins margins) const {
+        return highlights::ordered_clips(timed_in_order(nullptr), margins);
     }
 
     [[nodiscard]] double video_length(const Game& game, cutting::Margins margins,

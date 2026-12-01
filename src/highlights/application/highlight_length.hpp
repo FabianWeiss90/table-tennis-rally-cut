@@ -5,6 +5,7 @@
 #include "cutting/domain/cut_plan.hpp"
 #include "highlights/domain/highlight_selection.hpp"
 
+#include <map>
 #include <span>
 #include <string>
 #include <vector>
@@ -45,6 +46,23 @@ struct TimedRally {
 [[nodiscard]] std::vector<double> ordered_clip_lengths(const std::vector<TimedRally>& rallies,
                                                        cutting::Margins margins,
                                                        bool slow_motions = true);
+
+/// A clip of a highlight video and the game (video id) it comes from.
+struct GameClip {
+    std::string game;
+    double seconds = 0.0;
+};
+
+/// The clips of ordered_clip_lengths, each with its game.
+[[nodiscard]] std::vector<GameClip> ordered_clips(const std::vector<TimedRally>& rallies,
+                                                  cutting::Margins margins,
+                                                  bool slow_motions = true);
+
+/// Seconds each game takes up in a video of these clips joined with cross-fades: its clips,
+/// each cross-fade counted half for either clip, so that the shares add up to joined_length.
+/// Games without clips are missing.
+[[nodiscard]] std::map<std::string, double> game_shares(std::span<const GameClip> clips,
+                                                        double crossfade_s);
 
 /// Seconds of a video of these clips, each fading into the next for `crossfade_s` (at most half
 /// of either clip, as the renderer does).

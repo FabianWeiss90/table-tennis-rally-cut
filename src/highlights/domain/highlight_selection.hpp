@@ -37,6 +37,9 @@ struct HighlightRally {
     bool game = false; ///< in the game's highlight video
     bool day = false;  ///< in the match day's highlight video
     std::optional<SlowMotion> slow{}; ///< shown after the rally in both videos
+    int stars{}; ///< the user's rating, 1 to kMaxStars; 0: not rated
+
+    static constexpr int kMaxStars = 5;
 
     [[nodiscard]] std::int64_t frame_count() const noexcept { return end_frame - start_frame + 1; }
     friend bool operator==(const HighlightRally&, const HighlightRally&) = default;
@@ -64,6 +67,10 @@ class HighlightSelection {
     /// Gives a rally a slow motion (nullopt: none). Throws std::out_of_range for an invalid index.
     void set_slow_motion(std::size_t index, std::optional<SlowMotion> slow);
 
+    /// Rates a rally with 1 to HighlightRally::kMaxStars stars, 0: not rated (clamped).
+    /// Throws std::out_of_range for an invalid index.
+    void set_stars(std::size_t index, int stars);
+
     /// Marks the `count` longest rallies (equal lengths: the earlier first) as game and match day
     /// highlights and removes all other marks.
     void preselect(std::size_t count);
@@ -87,7 +94,7 @@ class HighlightSelection {
 
 /// The rallies of the current cut list with the marks saved for an earlier one (e.g. before the
 /// detections were refined): a rally takes the marks of the saved rally it shares the most
-/// frames with, if those cover at least half of the shorter of the two.
+/// frames with, if those cover at least half of the shorter of the two (and so its stars).
 [[nodiscard]] std::vector<HighlightRally>
 carry_over_marks(std::vector<HighlightRally> rallies, const std::vector<HighlightRally>& saved);
 

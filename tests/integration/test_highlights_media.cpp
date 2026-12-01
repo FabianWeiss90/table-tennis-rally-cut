@@ -395,3 +395,24 @@ TEST_CASE("the highlight store keeps whether a game was already cut") {
     CHECK_FALSE(store.load("own-game")->already_cut);
     std::filesystem::remove_all(day);
 }
+
+TEST_CASE("the highlight store keeps the stars of rallies, with and without slow motion") {
+    std::random_device device;
+    const auto day = std::filesystem::temp_directory_path() /
+                     std::format("ttrally_highlight_stars_{:08x}", device());
+    CsvHighlightStore store(day / "ttrally-data" / "highlights");
+    HighlightRally slowed{.start_frame = 0, .end_frame = 99, .game = true, .day = false};
+    slowed.slow = SlowMotion{.start_frame = 10, .end_frame = 40, .factor = 3};
+    slowed.stars = 5;
+    HighlightRally rated{.start_frame = 200, .end_frame = 299, .game = false, .day = false};
+    rated.stars = 2;
+    const HighlightRally unrated{.start_frame = 400, .end_frame = 499, .game = false, .day = false};
+    store.save("game", {.video = day / "game.mp4",
+                        .rallies = {slowed, rated, unrated},
+                        .coupled = true,
+                        .title = {}});
+    const auto loaded = store.load("game");
+    REQUIRE(loaded);
+    CHECK(loaded->rallies == std::vector<HighlightRally>{slowed, rated, unrated});
+    std::filesystem::remove_all(day);
+}

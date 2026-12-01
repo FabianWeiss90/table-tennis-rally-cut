@@ -18,6 +18,7 @@ namespace {
 
 constexpr std::string_view kSettingsSuffix = ".settings.csv";
 constexpr std::size_t kSlowColumns = 11; ///< of a rally row with its slow motion
+constexpr std::size_t kStarsColumn = 11;  ///< after the slow motion; missing in older files
 constexpr double kMinSlowSize = 0.05;    ///< the smallest section of a slow motion
 /// The chosen orders: per row the video (a game's id, empty for the match day video) and a
 /// rally (its game and first frame), in order.
@@ -268,6 +269,10 @@ std::optional<StoredHighlights> CsvHighlightStore::load(const std::string& video
                 .size = std::clamp(number_or(row[9], 1.0), kMinSlowSize, 1.0),
                 .sound = row[10] == "1"};
         }
+        if (row.size() > kStarsColumn) {
+            rally.stars = std::clamp(static_cast<int>(number_or(row[kStarsColumn], 0)), 0,
+                                     HighlightRally::kMaxStars);
+        }
         stored.rallies.push_back(std::move(rally));
     }
     return stored;
@@ -298,11 +303,12 @@ void CsvHighlightStore::save(const std::string& video_id, const StoredHighlights
         } else {
             row.resize(kSlowColumns);
         }
+        row.push_back(rally.stars > 0 ? std::to_string(rally.stars) : std::string());
         rows.push_back(std::move(row));
     }
     io::write_csv(directory_ / (video_id + ".csv"),
                   {"start_frame", "end_frame", "game", "day", "slow_start", "slow_end",
-                   "slow_factor", "slow_left", "slow_top", "slow_size", "slow_sound"},
+                   "slow_factor", "slow_left", "slow_top", "slow_size", "slow_sound", "stars"},
                   rows);
 }
 

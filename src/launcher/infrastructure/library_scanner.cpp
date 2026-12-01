@@ -238,7 +238,8 @@ void scan_match_day(const fs::path& match_day, WorkspaceSnapshot& workspace) {
         if (const auto scene = scenes.find(entry.video_id); scene != scenes.end()) {
             entry.scene = scene->second;
         }
-        if (entry.annotation == AnnotationProgress::Complete && !entry.features_model.empty()) {
+        if (entry.training_labels() != TrainingLabels::None && !entry.already_cut &&
+            !entry.features_model.empty()) {
             workspace.trainable.push_back(entry.key());
         }
         workspace.videos.push_back(std::move(entry));

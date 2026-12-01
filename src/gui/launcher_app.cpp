@@ -1278,9 +1278,30 @@ class LauncherApp {
         ImGui::SetItemTooltip("Show this video on the left");
     }
 
+    /// Whether the training takes the video's labels from annotate (aligned) or refine.
+    static void draw_training_labels(const launcher::VideoEntry& video) {
+        // The same width for both, so the names stay in line
+        const float width = ImGui::CalcTextSize("refined").x;
+        if (video.training_labels() == launcher::TrainingLabels::Aligned) {
+            ImGui::TextColored(kDone, "aligned");
+            ImGui::SetItemTooltip("Trained on the labels set in annotate (frame-exact)");
+        } else if (video.training_labels() == launcher::TrainingLabels::Refined) {
+            ImGui::TextColored(kPartly, "refined");
+            ImGui::SetItemTooltip("No complete labels: trained on the detections corrected in "
+                                  "refine (edges only as exact as they were dragged)");
+        } else {
+            ImGui::Dummy({width, ImGui::GetTextLineHeight()});
+            return;
+        }
+        ImGui::SameLine(0, 0);
+        ImGui::Dummy({std::max(0.0F, width - ImGui::GetItemRectSize().x), 0});
+    }
+
     void draw_multi_choice(Field& field) {
         if (field.choices.empty()) {
-            ImGui::TextColored(kMuted, "none yet (complete labels and features are needed)");
+            ImGui::TextColored(kMuted,
+                               "none yet (features and complete labels or refined rallies are "
+                               "needed)");
             return;
         }
         std::vector<std::string> selected = lines_of(field.value);
@@ -1311,6 +1332,8 @@ class LauncherApp {
                 }
                 ImGui::SameLine();
                 ImGui::AlignTextToFramePadding();
+                draw_training_labels(session_.workspace().videos[*video]);
+                ImGui::SameLine();
                 if (ImGui::Selectable(video_id.c_str(), false,
                                       ImGuiSelectableFlags_None)) {
                     on = !on;

@@ -22,6 +22,13 @@ enum class AnnotationProgress {
     Complete,   ///< every segment and gap is done: usable for training
 };
 
+/// Where the training takes a video's labels from.
+enum class TrainingLabels {
+    None,    ///< neither the labels nor the refined rallies are completely reviewed
+    Aligned, ///< the labels set in annotate (from the align candidates)
+    Refined, ///< the detections corrected in refine (no complete labels)
+};
+
 /// An original video of a match day and how far it has been processed. Paths are absolute.
 struct VideoEntry {
     std::string match_day; ///< name of the match day folder
@@ -49,6 +56,16 @@ struct VideoEntry {
 
     /// Unique in the library: "<match day>/<video id>".
     [[nodiscard]] std::string key() const { return match_day + "/" + video_id; }
+
+    /// The complete labels if there are, else the completely refined rallies (as the training
+    /// reads them).
+    [[nodiscard]] TrainingLabels training_labels() const noexcept {
+        if (annotation == AnnotationProgress::Complete) {
+            return TrainingLabels::Aligned;
+        }
+        return refinement == AnnotationProgress::Complete ? TrainingLabels::Refined
+                                                          : TrainingLabels::None;
+    }
 };
 
 /// Everything the launcher shows and suggests.
@@ -57,7 +74,8 @@ struct WorkspaceSnapshot {
     std::vector<VideoEntry> videos;     ///< sorted by match day, then name
     std::vector<std::string> backbones; ///< Image models for features
     std::vector<std::string> detectors; ///< Trained rally detectors, the newest first
-    std::vector<std::string> trainable; ///< Keys of videos with complete labels and features
+    /// Keys of videos with features and training labels (complete labels or refined rallies)
+    std::vector<std::string> trainable;
     std::string uv = "uv";              ///< Program that runs the Python training
 
     /// The library's own ttrally-data folder.

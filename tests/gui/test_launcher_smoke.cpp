@@ -69,12 +69,19 @@ class OneVideo final : public launcher::WorkspaceScanner {
             workspace.videos.push_back(away);
         }
         workspace.trainable = {video.key(), "2026-10-10 Away/other"};
+        if (training) {
+            // the first video labelled in annotate, the second day's only refined
+            workspace.videos.front().annotation = launcher::AnnotationProgress::Complete;
+            workspace.videos.back().refinement = launcher::AnnotationProgress::Complete;
+            workspace.trainable = {workspace.videos.front().key(), workspace.videos.back().key()};
+        }
         return workspace;
     }
     int extra_videos = 0; ///< more videos of the match day
     bool with_match = false; ///< a match of two files too
     bool second_day = false; ///< a second match day with one video
     bool already_cut = false; ///< a video already cut by someone else too
+    bool training = false; ///< the first video aligned, the second day's refined for training
 };
 
 /// White balance settings in memory.
@@ -297,6 +304,32 @@ TEST_CASE("an already cut video shows only its own steps and tabs") {
     options.max_frames = 10;
     options.screenshot = screenshot;
     options.first_tab = "shots";
+    gui::run_launcher(session, preview, options);
+    CHECK(std::filesystem::file_size(screenshot) > 0);
+    if (keep == nullptr) {
+        std::filesystem::remove(screenshot);
+    }
+}
+
+TEST_CASE("the train tab marks every video as aligned or refined") {
+    use_offscreen_video_driver();
+    OneVideo scanner;
+    scanner.second_day = true;
+    scanner.training = true;
+    IdleRunner runner;
+    launcher::LauncherSession session(scanner, runner, "ttrally", ".", "/lib");
+    session.select_video(0);
+    REQUIRE(session.workspace().videos[0].training_labels() == launcher::TrainingLabels::Aligned);
+    REQUIRE(session.workspace().videos[1].training_labels() == launcher::TrainingLabels::Refined);
+    const char* keep = std::getenv("TTRALLY_SCREENSHOT_DIR");
+    const auto screenshot = (keep != nullptr ? std::filesystem::path(keep)
+                                             : std::filesystem::temp_directory_path()) /
+                            "launcher_train.bmp";
+    GreyPreview preview;
+    gui::LauncherOptions options;
+    options.max_frames = 10;
+    options.screenshot = screenshot;
+    options.first_tab = "train";
     gui::run_launcher(session, preview, options);
     CHECK(std::filesystem::file_size(screenshot) > 0);
     if (keep == nullptr) {

@@ -76,7 +76,11 @@ Without `--library`, the videos come from `--features-dir` and `--annotations-di
 **Which videos are used.** Every video with labels
 (`ttrally-data/annotations/<video_id>.csv` in its match day), features
 (`ttrally-data/features/<video_id>/`) and a **complete review** in `annotate` (every segment and
-gap done, see `<video_id>.review.csv` next to the labels). The ones given with `--videos` are
+gap done, see `<video_id>.review.csv` next to the labels). In a library, a video whose labels
+are missing or not completely reviewed uses its **refined rallies** instead
+(`ttrally-data/refined/<video_id>.csv`, the detections corrected in refine, same format) if
+their review is complete, e.g. a video without a pre-cut for align; the output names such
+videos with "labels from refined". The ones given with `--videos` are
 the training videos, all others the validation videos. Videos with open items are not used,
 because an unchecked gap may hide a missed rally that would be learned as "no rally". All rallies
 count, including those flagged `aborted_toss` or `let`. Ignored sections (rows flagged `ignore`)

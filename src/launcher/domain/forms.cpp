@@ -511,8 +511,8 @@ CommandForm highlights_form(const VideoEntry& video, const WorkspaceSnapshot& wo
 CommandForm train_form(const WorkspaceSnapshot& workspace) {
     const std::filesystem::path shared(workspace.shared_dir());
     Field videos = option("--videos", "Training videos", FieldKind::MultiChoice, "", "",
-                          "Videos with complete labels and features, by match day; the ones "
-                          "not ticked validate the model");
+                          "Videos with features and complete labels (or, without them, completely "
+                          "refined rallies), by match day; the ones not ticked validate the model");
     videos.choices = workspace.trainable;
     videos.required = true;
     return {"train", "Train", "Train the rally detector on the ticked videos and export it "

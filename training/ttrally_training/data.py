@@ -3,7 +3,10 @@
 `ttrally annotate`.
 
 A video is used for training only if its review is complete (every candidate and gap done),
-because an unchecked gap may hide a missed rally that would be learned as "no rally".
+because an unchecked gap may hide a missed rally that would be learned as "no rally". In a library
+the labels come from annotate (annotations/) if their review is complete, else from refine
+(refined/, the corrected detections, same format) if that review is complete; so a video without
+align can be used once its detections are refined completely.
 
 Each feature row belongs to one frame of the original (frames.npy), so a row is labelled
 "rally" if that frame lies inside an annotated rally. All rallies count, including those flagged
@@ -28,6 +31,7 @@ CONSISTENT_FIELDS = ("model", "execution_provider", "parts", "part_dims", "sampl
                      "input_size")
 IGNORE_FLAG = "ignore"
 WORK_FOLDER = "ttrally-data"  # the tool's files in every match day folder of a library
+LABEL_FOLDERS = ("annotations", "refined")  # label sources of a library video, preferred first
 
 
 class DataError(Exception):
@@ -64,6 +68,7 @@ class Video:
     rallies: list[Rally]
     ignored: list[Rally]
     mask: np.ndarray  # (rows,) float32, 0 = inside an ignored section
+    label_source: str = "annotations"  # folder the labels came from (annotations or refined)
 
     @property
     def sample_rate_hz(self) -> float:
@@ -150,7 +155,7 @@ def select_videos(features_dir: Path, annotations_dir: Path,
     """
     if video_ids is None:
         video_ids = labelled_ids(annotations_dir)
-    return _select([(video_id, features_dir, annotations_dir, video_id)
+    return _select([(video_id, features_dir, [annotations_dir], video_id)
                     for video_id in video_ids])
 
 
@@ -166,9 +171,11 @@ def match_days(library: Path) -> list[Path]:
 
 
 def library_keys(library: Path) -> list[str]:
-    """Keys "<match day>/<video id>" of all videos with labels in the library."""
+    """Keys "<match day>/<video id>" of all videos with labels (annotated or refined) in the
+    library."""
     return [f"{day.name}/{video_id}" for day in match_days(library)
-            for video_id in labelled_ids(day / WORK_FOLDER / "annotations")]
+            for video_id in sorted({video_id for folder in LABEL_FOLDERS
+                                    for video_id in labelled_ids(day / WORK_FOLDER / folder)})]
 
 
 def select_library_videos(library: Path, keys: list[str] | None = None) -> Selection:
@@ -182,26 +189,44 @@ def select_library_videos(library: Path, keys: list[str] | None = None) -> Selec
         if not slash or not day or not video_id:
             raise DataError(f"{key!r} is no video key <match day>/<video id>")
         work = library / day / WORK_FOLDER
-        entries.append((key, work / "features", work / "annotations", video_id))
+        entries.append((key, work / "features", [work / f for f in LABEL_FOLDERS], video_id))
     return _select(entries)
 
 
-def _select(entries: list[tuple[str, Path, Path, str]]) -> Selection:
-    """Loads (name, features_dir, annotations_dir, video_id) entries; see select_videos."""
+def review_problem(review: ReviewSummary) -> str:
+    return ("review not started" if review.items == 0
+            else f"review incomplete ({review.open_items} of {review.items} items open)")
+
+
+def completely_reviewed(label_dirs: list[Path], video_id: str) -> tuple[Path | None, str]:
+    """The first of the label folders whose review of the video is complete, or None and why
+    none is: the problem of the first folder that has labels of the video."""
+    problems = []
+    for label_dir in label_dirs:
+        review = load_review(label_dir, video_id)
+        if review.complete:
+            return label_dir, ""
+        if (label_dir / f"{video_id}.csv").exists():
+            problems.append(f"{review_problem(review)} in {label_dir.name}"
+                            if len(label_dirs) > 1 else review_problem(review))
+    return None, problems[0] if problems else "review not started"
+
+
+def _select(entries: list[tuple[str, Path, list[Path], str]]) -> Selection:
+    """Loads (name, features_dir, label folders, video_id) entries; see select_videos."""
     videos: list[Video] = []
     skipped: dict[str, str] = {}
-    for name, features_dir, annotations_dir, video_id in entries:
-        review = load_review(annotations_dir, video_id)
-        if not review.complete:
-            skipped[name] = (
-                "review not started" if review.items == 0
-                else f"review incomplete ({review.open_items} of {review.items} items open)")
+    for name, features_dir, label_dirs, video_id in entries:
+        label_dir, problem = completely_reviewed(label_dirs, video_id)
+        if label_dir is None:
+            skipped[name] = problem
             continue
         if not (features_dir / video_id / "manifest.json").exists():
             skipped[name] = f"no features in {features_dir / video_id}"
             continue
-        video = load_video(features_dir, annotations_dir, video_id)
+        video = load_video(features_dir, label_dir, video_id)
         video.video_id = name
+        video.label_source = label_dir.name
         videos.append(video)
     check_consistent(videos)
     return Selection(videos, skipped)

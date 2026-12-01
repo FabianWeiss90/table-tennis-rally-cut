@@ -66,6 +66,14 @@ TEST_CASE("the scanner finds the match days, their videos, pre-cuts and progress
           R"json({"model": "facebook/dinov2-base (fp16)"})json");
     touch(work / "cuts" / "match-a.mp4");
     touch(work / "cache" / "x.f32");
+    // No align or labels, but completely refined detections: usable for training as well
+    touch(work / "refined" / "match-b.csv",
+          "video_id,rally_id,start_frame,end_frame,fps,serve_contact_frame,flags,notes\n"
+          "match-b,1,10,20,60,,,\n");
+    touch(work / "refined" / "match-b.review.csv",
+          "kind,id,first_frame,last_frame,status\ngap,1,0,9,reviewed\ncandidate,1,10,20,annotated\n");
+    touch(work / "features" / "match-b" / "manifest.json",
+          R"json({"model": "facebook/dinov2-base (fp16)"})json");
     touch(library / "2026-10-10 Away" / "Match-D.mp4");
     touch(library / "2026-10-10 Away" / "Match-G.webm");
     touch(library / ".hidden" / "Match-E.mp4");
@@ -105,7 +113,12 @@ TEST_CASE("the scanner finds the match days, their videos, pre-cuts and progress
     CHECK(workspace.videos[1].cut_candidates.empty());
     CHECK(workspace.videos[2].match_day == "2026-10-10 Away");
     CHECK(workspace.videos[3].video_id == "match-g");
-    CHECK(workspace.trainable == std::vector<std::string>{"2026-10-03 Club/match-a"});
+    CHECK(workspace.videos[1].refinement == AnnotationProgress::Complete);
+    CHECK(a.training_labels() == TrainingLabels::Aligned);
+    CHECK(workspace.videos[1].training_labels() == TrainingLabels::Refined);
+    CHECK(workspace.videos[2].training_labels() == TrainingLabels::None);
+    CHECK(workspace.trainable ==
+          std::vector<std::string>{"2026-10-03 Club/match-a", "2026-10-03 Club/match-b"});
     REQUIRE(workspace.backbones.size() == 1);
     CHECK(fs::path(workspace.backbones[0]).filename() == "dinov2-vitb14-fp16.onnx");
     REQUIRE(workspace.detectors.size() == 3);

@@ -84,7 +84,9 @@ def describe(videos: list[Video]) -> None:
         ignored = (1 - video.mask).sum() / video.sample_rate_hz / 60
         print(f"  {video.video_id}: {minutes:.1f} min, {len(video.rallies)} rallies, "
               f"{video.labels.mean():.0%} of the time in rallies"
-              + (f", {ignored:.1f} min ignored" if ignored > 0 else ""))
+              + (f", {ignored:.1f} min ignored" if ignored > 0 else "")
+              + (f", labels from {video.label_source}" if video.label_source != "annotations"
+                 else ""))
 
 
 def split(selection: Selection, chosen: list[str] | None) -> tuple[list[Video], list[Video]]:
@@ -109,7 +111,8 @@ def print_metrics(name: str, metrics: dict) -> None:
 
 def video_summary(videos: list[Video]) -> dict:
     return {v.video_id: {"rallies": len(v.rallies), "rows": len(v.labels),
-                         "ignored_rows": int((1 - v.mask).sum())} for v in videos}
+                         "ignored_rows": int((1 - v.mask).sum()), "labels": v.label_source}
+            for v in videos}
 
 
 def describe_device(device: torch.device) -> str:

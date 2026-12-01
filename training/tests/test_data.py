@@ -82,3 +82,29 @@ def test_library_videos_are_named_by_match_day(tmp_path):
         split(selection, ["day 2/a"])
     with pytest.raises(DataError, match="no video key"):
         select_library_videos(tmp_path, ["a"])
+
+
+def test_refined_rallies_stand_in_for_missing_or_unfinished_labels(tmp_path):
+    work = tmp_path / "day" / WORK_FOLDER
+    write_video(work, "aligned", 1000, seed=1)
+    write_video(work, "refined_only", 1000, seed=2)
+    write_video(work, "both_open", 1000, seed=3, review="incomplete")
+    # refine writes the same label format to refined/; move or copy the labels there
+    refined = work / "refined"
+    refined.mkdir()
+    annotations = work / "annotations"
+    for name in ("refined_only.csv", "refined_only.review.csv"):
+        (annotations / name).rename(refined / name)
+    for name in ("both_open.csv", "both_open.review.csv"):
+        (refined / name).write_text((annotations / name).read_text())
+    # complete labels win over refined ones
+    (refined / "aligned.csv").write_text((refined / "refined_only.csv").read_text())
+    (refined / "aligned.review.csv").write_text(
+        (refined / "refined_only.review.csv").read_text())
+
+    selection = select_library_videos(tmp_path)
+
+    sources = {v.video_id: v.label_source for v in selection.videos}
+    assert sources == {"day/aligned": "annotations", "day/refined_only": "refined"}
+    assert selection.skipped["day/both_open"] == (
+        "review incomplete (1 of 2 items open) in annotations")

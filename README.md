@@ -511,8 +511,9 @@ start; emptying a field returns to the default.
   settings of its own tab. A failed step skips the rest of its game; a step without its input
   (e.g. align without a pre-cut video) is skipped by itself.
 - **Train** runs the Python training with `uv` in `training/` (the uv program can be set under
-  "Advanced"; a copy in `external/uv/` is found automatically). All videos with complete labels
-  and features are listed by match day with a thumbnail (a click shows the video with its preview
+  "Advanced"; a copy in `external/uv/` is found automatically). All videos with features and
+  complete labels (or, without them, completely refined rallies) are listed by match day, each
+  marked **aligned** (labels from annotate) or **refined** (corrected detections), with a thumbnail (a click shows the video with its preview
   on the left); the ticked ones are trained on, all others validate the model. Each video has a
   **scene** (A, B, ...: the same hall seen from the same camera position): "Detect scenes" under
   each match day (in the video list and in the Train tab) suggests them by comparing the videos' backgrounds (the median of 15 frames, which
@@ -818,7 +819,9 @@ ttrally annotate data/original.mp4 --detections data/detections/<video_id>.csv \
   Dragged onto a neighbouring rally, both become one (e.g. the two halves of a split rally).
 - The result is saved in `data/refined/<video_id>.csv` with the first change or checked item
   (until then the detections are shown). It is kept apart from the labels in `data/annotations/` on purpose: corrected
-  detections are good enough for cutting but usually not as exact as labels for training. To
+  detections are good enough for cutting but usually not as exact as labels for training. Still,
+  a video **without labels** (e.g. without a pre-cut for align) can be trained on with its
+  refined rallies once every gap is checked; labels win where both exist. To
   start again from new detections, delete the refined file and its `.review.csv`.
 
 In the launcher this is the **Refine** tab.

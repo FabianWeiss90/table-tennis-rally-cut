@@ -25,7 +25,7 @@ std::optional<GameHighlights> open_game_highlights(RallySource& rallies, Highlig
     } else {
         game.selection = HighlightSelection(list->rallies);
         game.selection.preselect(preselect);
-        game.title.text = title_from_file_name(video.stem().string());
+        game.title = default_players_title(video.stem().string());
     }
     save_game_highlights(store, game);
     return game;

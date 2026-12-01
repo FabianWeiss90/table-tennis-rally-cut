@@ -38,7 +38,7 @@ using highlights::TitlePosition;
 
 constexpr int kDefaultPreselect = 5;
 constexpr int kMaxPreselect = 100;
-constexpr const char* kDefaultDayLength = "05:00";
+constexpr const char* kDefaultDayLength = "03:00";
 constexpr const char* kOrderWindow = "Order of the rallies";
 constexpr double kDefaultSlowSeconds = 1.5; ///< of a new slow motion, from the rally's start
 constexpr double kMinSection = 0.05;        ///< the smallest section of a slow motion

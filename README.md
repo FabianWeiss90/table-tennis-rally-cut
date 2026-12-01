@@ -957,7 +957,7 @@ collapsed at first, a click on a game's row opens or closes its rallies):
   match day: "of every game" and "Clear all"). Marks survive
   new detections or refining: they move to the rally that overlaps the marked one.
 - **Match day video of a given length** (whole match day): "Match day video at most" takes a
-  length (`mm:ss`, `h:mm:ss` or seconds, default 05:00); "Same number from every game" marks
+  length (`mm:ss`, `h:mm:ss` or seconds, default 03:00); "Same number from every game" marks
   the longest rallies of each game for the match day, as many from every game as fit with the
   margins and cross-fade. Time left over is not filled with further rallies of single games;
   every game has the same number (a game with fewer rallies gives all it has). Game marks stay.
@@ -1019,14 +1019,15 @@ collapsed at first, a click on a game's row opens or closes its rallies):
 - **Match:** a second title over every clip of the game videos and the match day video, the
   same for all games of the match day: the teams from the folder name
   (`2026-11-14-WolmirstedtII-Bismark` → "WolmirstedtII - Bismark"; "From the folder name" fills
-  it in again), editable and with several lines (e.g. the final score), by default top centre.
+  it in again), editable and with several lines (e.g. the final score), by default top centre, 6 % of the
+  picture height, white on a black torn band (70 % opaque).
 - **Players:** the players from the file name (`Weiss-Ohrstedt.MP4` → "Weiss - Ohrstedt"; nothing
   for camera names such as `2X6A4730.MP4`). Doubles start with `Doppel` or `Doubles` (any case),
   the two players of a pair joined by `_`: `Doppel-Weiss_Becker-Mueller_Schmidt.MP4` →
   "Weiss/Becker - Mueller/Schmidt". The title is proposed when a game's highlights are opened
   the first time; a title saved before stays as it is. Editable and with several lines, "Swap players".
-  Size, position (top or bottom; left, centre or right; by default bottom centre), the colour
-  of the letters (white by default) and an optional border in a colour of its own (off by
+  Size, position (top or bottom; left, centre or right; by default bottom centre at 4 % of the
+  picture height on a black torn band, 70 % opaque), the colour of the letters (white by default) and an optional border in a colour of its own (off by
   default; the same for the match) are set per game for its game video,
   and once for the match day video, where every game's title looks the same. The game video
   shows the title all the time; the match day video only with "Players on each rally", then

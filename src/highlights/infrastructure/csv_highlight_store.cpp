@@ -317,11 +317,15 @@ void CsvHighlightStore::save(const std::string& video_id, const StoredHighlights
 TitleLayout CsvHighlightStore::match_day_layout() {
     const fs::path file = directory_ / kMatchDayTitleFile;
     if (!fs::exists(file)) {
-        return {};
+        return default_players_layout();
     }
-    const Title title = read_title(read_settings(file), std::string(kLayoutPrefix),
-                                   TitlePosition::BottomCenter);
-    return TitleLayout::of(title);
+    const Settings settings = read_settings(file);
+    // The file may hold only the match title
+    if (!settings.contains(std::string(kLayoutPrefix) + "_size")) {
+        return default_players_layout();
+    }
+    return TitleLayout::of(
+        read_title(settings, std::string(kLayoutPrefix), TitlePosition::BottomCenter));
 }
 
 void CsvHighlightStore::save_match_day_layout(const TitleLayout& layout) {

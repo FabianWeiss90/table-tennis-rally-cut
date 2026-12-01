@@ -192,8 +192,18 @@ struct TitleLayout {
 /// -> "Haldensleben_II-Bismark"; the name itself if it has no date (or only one).
 [[nodiscard]] std::string without_date(std::string_view folder);
 
-/// The title of a match day's match when none was saved: from the folder name, at the top centre.
+/// The title of a match day's match when none was saved: from the folder name, at the top centre,
+/// 6 % of the picture height, white on a black torn band (70 % opaque).
 [[nodiscard]] Title default_match_title(std::string_view folder);
+
+/// The players' title of a game when none was saved: from the video's file name (see
+/// title_from_file_name), at the bottom centre, 4 % of the picture height, white on a black torn
+/// band (70 % opaque).
+[[nodiscard]] Title default_players_title(std::string_view stem);
+
+/// The layout of the players' titles in the match day video when none was saved: that of
+/// default_players_title().
+[[nodiscard]] TitleLayout default_players_layout();
 
 /// The text with the two sides of " - " (or of " vs " in older titles) in its first line swapped;
 /// unchanged without either.

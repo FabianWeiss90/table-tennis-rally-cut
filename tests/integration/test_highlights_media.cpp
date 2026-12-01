@@ -107,7 +107,7 @@ TEST_CASE("highlight videos of a game and of a match day") {
     CHECK_FALSE(stored->already_cut);
     CHECK(stored->video == a.lexically_normal());
     CHECK(stored->title.text == "Weiss vs Ohrstedt\nKreisliga");
-    CHECK(store.match_day_layout() == TitleLayout{});
+    CHECK(store.match_day_layout() == default_players_layout());
     store.save_match_day_layout({.size = 0.08, .position = TitlePosition::BottomRight});
     CHECK(store.match_day_layout() ==
           TitleLayout{.size = 0.08, .position = TitlePosition::BottomRight});

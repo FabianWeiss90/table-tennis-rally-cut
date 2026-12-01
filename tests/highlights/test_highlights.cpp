@@ -427,6 +427,17 @@ TEST_CASE("the match from the match day folder") {
     const Title title = default_match_title("2026-11-14-A-B");
     CHECK(title.text == "A - B");
     CHECK(title.position == TitlePosition::TopCenter);
+    CHECK(title.size == 0.06);
+    CHECK(title.color == kWhite);
+    CHECK(title.decoration.backdrop.shape == BackdropShape::TornEnds);
+    CHECK(title.decoration.backdrop.color == kBlack);
+    CHECK(title.decoration.backdrop.opacity == 70);
+    const Title players = default_players_title("Weiss-Ohrstedt");
+    CHECK(players.text == "Weiss - Ohrstedt");
+    CHECK(players.position == TitlePosition::BottomCenter);
+    CHECK(players.size == 0.04);
+    CHECK(players.decoration.backdrop == title.decoration.backdrop);
+    CHECK(default_players_layout() == TitleLayout::of(players));
 }
 
 TEST_CASE("title colours as hex") {

@@ -299,11 +299,38 @@ std::string without_date(std::string_view folder) {
     return rest.empty() || only_digits ? std::string(folder) : std::string(rest);
 }
 
-Title default_match_title(std::string_view folder) {
+namespace {
+
+constexpr double kMatchTitleSize = 0.06;
+constexpr double kPlayersTitleSize = 0.04;
+constexpr int kBandOpacity = 70;
+
+/// White letters on a black torn band.
+Title on_torn_band(std::string text, double size, TitlePosition position) {
     Title title;
-    title.text = match_from_folder_name(folder);
-    title.position = TitlePosition::TopCenter;
+    title.text = std::move(text);
+    title.size = size;
+    title.position = position;
+    title.color = kWhite;
+    title.decoration.backdrop.shape = BackdropShape::TornEnds;
+    title.decoration.backdrop.color = kBlack;
+    title.decoration.backdrop.opacity = kBandOpacity;
     return title;
+}
+
+} // namespace
+
+Title default_match_title(std::string_view folder) {
+    return on_torn_band(match_from_folder_name(folder), kMatchTitleSize, TitlePosition::TopCenter);
+}
+
+Title default_players_title(std::string_view stem) {
+    return on_torn_band(title_from_file_name(stem), kPlayersTitleSize,
+                        TitlePosition::BottomCenter);
+}
+
+TitleLayout default_players_layout() {
+    return TitleLayout::of(default_players_title({}));
 }
 
 std::string title_from_file_name(std::string_view stem) {

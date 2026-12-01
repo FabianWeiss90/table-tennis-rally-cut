@@ -77,7 +77,7 @@ int AnnotationSheet::add(RallyLabel rally) {
 
 int AnnotationSheet::replace(int id, RallyLabel rally) {
     const std::size_t index = position_of(rallies_, id, kRally);
-    validate(rally, Skip{.rally = index});
+    validate(rally, Skip{.rally = index, .ignored = std::nullopt});
     rallies_.erase(rallies_.begin() + static_cast<std::ptrdiff_t>(index));
     return insert_sorted(rallies_, std::move(rally));
 }
@@ -106,7 +106,7 @@ int AnnotationSheet::add_ignored(IgnoredSection section) {
 
 int AnnotationSheet::replace_ignored(int id, IgnoredSection section) {
     const std::size_t index = position_of(ignored_, id, kIgnoredSection);
-    validate(section, Skip{.ignored = index});
+    validate(section, Skip{.rally = std::nullopt, .ignored = index});
     ignored_.erase(ignored_.begin() + static_cast<std::ptrdiff_t>(index));
     return insert_sorted(ignored_, std::move(section));
 }

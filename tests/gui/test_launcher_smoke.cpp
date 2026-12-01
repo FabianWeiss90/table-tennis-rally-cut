@@ -152,6 +152,8 @@ class MemoryHighlights final : public highlights::MatchDayHighlights {
         std::vector<highlights::RallyKey> rally_order(const std::string&) override { return {}; }
         void save_rally_order(const std::string&,
                               const std::vector<highlights::RallyKey>&) override {}
+        std::vector<std::string> game_order() override { return {}; }
+        void save_game_order(const std::vector<std::string>&) override {}
         std::optional<highlights::StoredHighlights> saved;
     };
     class Rallies final : public highlights::RallySource {

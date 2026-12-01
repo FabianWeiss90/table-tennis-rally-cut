@@ -66,12 +66,13 @@ MakeHighlightsResult MakeHighlightVideo::execute(const MakeHighlightsRequest& re
         }
         games.emplace(id, std::move(*game));
     }
-    if (match_day) { // the games in the order they were recorded
+    if (match_day) { // the games in the chosen order, else in the order they were recorded
         std::map<std::string, std::int64_t> recorded;
         for (const auto& [id, game] : games) {
             recorded[id] = probe_.probe(game.video).recorded_at_s;
         }
         std::ranges::stable_sort(ids, {}, [&](const std::string& id) { return recorded[id]; });
+        ids = apply_game_order(ids, store_.game_order());
     }
     std::vector<RallyKey> chronological;
     std::map<std::pair<std::string, std::int64_t>, HighlightRally> marked;

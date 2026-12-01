@@ -54,7 +54,12 @@ class MemoryStore final : public HighlightStore {
     void save_rally_order(const std::string& game, const std::vector<RallyKey>& order) override {
         orders[game] = order;
     }
+    std::vector<std::string> game_order() override { return games_in_order; }
+    void save_game_order(const std::vector<std::string>& games) override {
+        games_in_order = games;
+    }
     std::map<std::string, std::vector<RallyKey>> orders;
+    std::vector<std::string> games_in_order;
     std::filesystem::path font;
     std::map<std::string, StoredHighlights> saved;
     TitleLayout layout;
@@ -335,6 +340,26 @@ TEST_CASE("a chosen order of rallies, with newly marked ones placed by time") {
     CHECK(order == chronological);
 }
 
+TEST_CASE("a chosen order of games; a rally order then follows it game by game") {
+    const std::vector<std::string> by_time{"a", "b", "c"};
+    CHECK(apply_game_order(by_time, {}) == by_time);
+    CHECK(apply_game_order(by_time, {"c", "a", "b"}) == std::vector<std::string>{"c", "a", "b"});
+    // b gone, d new after c (its predecessor by time)
+    CHECK(apply_game_order({"a", "c", "d"}, {"c", "b", "a"}) ==
+          std::vector<std::string>{"c", "d", "a"});
+    std::vector<std::string> games = by_time;
+    move_entry(games, 2, 0);
+    CHECK(games == std::vector<std::string>{"c", "a", "b"});
+    // A chosen rally order grouped by the games; each game's rallies keep their order
+    const RallyKey a1{"a", 100};
+    const RallyKey a2{"a", 500};
+    const RallyKey b1{"b", 50};
+    const RallyKey c1{"c", 70};
+    CHECK(group_by_games({a2, b1, a1, c1}, {"c", "a", "b"}) ==
+          std::vector<RallyKey>{c1, a2, a1, b1});
+    CHECK(group_by_games({a1, c1, b1}, {"b"}) == std::vector<RallyKey>{b1, a1, c1});
+}
+
 TEST_CASE("a slow motion adds its slowed length and stays with changed rallies") {
     HighlightRally slowed = rally(600, 839, true, true); // 4 s
     slowed.slow = SlowMotion{.start_frame = 660, .end_frame = 719, .factor = 3}; // 1 s, 3 s shown
@@ -557,6 +582,13 @@ TEST_CASE("MakeHighlightVideo builds the clips of the marked rallies") {
         CHECK(renderer.clips[0].video == "a.mp4");
         CHECK(renderer.clips[1].video == "b.mp4");
         CHECK(renderer.clips[0].titles.empty()); // players only on request
+    }
+    SECTION("the match day with the games in the chosen order") {
+        store.games_in_order = {"b", "a"};
+        const auto result = make.execute(request(std::nullopt, margins));
+        CHECK(result.games == std::vector<std::string>{"b", "a"});
+        REQUIRE(renderer.clips.size() == 2);
+        CHECK(renderer.clips[0].video == "b.mp4");
     }
     SECTION("the match day with each game's title over its clips, all in the same layout") {
         store.saved["b"].title.size = 0.1;

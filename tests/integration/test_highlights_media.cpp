@@ -275,6 +275,12 @@ TEST_CASE("highlight videos of a game and of a match day") {
                                           .render = render});
         CHECK(result.games == std::vector<std::string>{"weiss-ohrstedt", "weiss-becker"});
         CHECK(inspect(out).width == 320); // weiss-ohrstedt chosen first
+        // The order of the games
+        CHECK(store.game_order().empty());
+        store.save_game_order({"weiss-ohrstedt", "weiss-becker"});
+        CHECK(store.game_order() == std::vector<std::string>{"weiss-ohrstedt", "weiss-becker"});
+        store.save_game_order({});
+        CHECK(store.game_order().empty());
     }
     SECTION("hard cuts") {
         const auto out = day / "cuts.mp4";

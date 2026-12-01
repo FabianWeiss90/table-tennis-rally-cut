@@ -49,7 +49,8 @@ struct MakeHighlightsResult {
 };
 
 /// Use case behind `ttrally highlights`: the marked rallies of one game (game highlights) or of
-/// all games of a match day (match day highlights; the games in the order they were recorded),
+/// all games of a match day (match day highlights; the games in the order chosen in the
+/// launcher, else in the order they were recorded),
 /// in the order chosen in the launcher (else by time), each with the margins, as one video with
 /// cross-fades and titles: the match over every clip, and the players (always in a game video,
 /// on request in the match day video, there with the match day's size, position and colours).

@@ -995,6 +995,12 @@ collapsed at first, a click on a game's row opens or closes its rallies):
   are placed after the rally before them by time. Rallies of one game that follow each other in
   time share a clip where their margins overlap; out of time order each gets its own clip.
   Stored in `rally-order.csv` in the highlights folder.
+- **Order of the games in the match day video:** the "Order..." window of the match day video
+  also lists its games; drag a game onto another to move it there with all its rallies. A
+  chosen order of the rallies is kept within each game and regrouped game by game. Games marked
+  later are placed after the game before them by recording time; "By time" returns to the
+  default for games and rallies. The match day list shows the games in this order. Stored in
+  `game-order.csv` in the highlights folder.
 - **Sorting:** a click on a column header sorts the list by it (e.g. by length, longest
   first), a second click reverses the order; the number stays the rally's number in the game.
   In the match day list the rallies are sorted within each game; the games keep their order.

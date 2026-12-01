@@ -12,7 +12,8 @@ namespace ttrally::highlights {
 /// <video id>.csv with the rallies and their marks, <video id>.settings.csv with the original
 /// video (relative to the match day folder if it lies inside), the coupling and the players'
 /// title; match-day-title.csv with the size, position and colours of the players' titles in the
-/// match day video, the match title and the font of all titles.
+/// match day video, the match title and the font of all titles; rally-order.csv with the
+/// chosen orders of rallies and game-order.csv with that of the games in the match day video.
 class CsvHighlightStore final : public HighlightStore {
   public:
     explicit CsvHighlightStore(std::filesystem::path directory);
@@ -28,6 +29,8 @@ class CsvHighlightStore final : public HighlightStore {
     void save_title_font(const std::filesystem::path& font) override;
     [[nodiscard]] std::vector<RallyKey> rally_order(const std::string& game) override;
     void save_rally_order(const std::string& game, const std::vector<RallyKey>& order) override;
+    [[nodiscard]] std::vector<std::string> game_order() override;
+    void save_game_order(const std::vector<std::string>& games) override;
 
   private:
     [[nodiscard]] std::filesystem::path match_day() const;

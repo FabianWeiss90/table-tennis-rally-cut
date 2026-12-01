@@ -23,6 +23,8 @@ constexpr double kMinSlowSize = 0.05;    ///< the smallest section of a slow mot
 /// The chosen orders: per row the video (a game's id, empty for the match day video) and a
 /// rally (its game and first frame), in order.
 constexpr std::string_view kRallyOrderFile = "rally-order.csv";
+/// The chosen order of the games in the match day video: a video id per row.
+constexpr std::string_view kGameOrderFile = "game-order.csv";
 constexpr std::string_view kMatchDayTitleFile = "match-day-title.csv";
 
 std::int64_t parse_frame(const std::string& text, const fs::path& file) {
@@ -404,6 +406,35 @@ void CsvHighlightStore::save_rally_order(const std::string& game,
     }
     fs::create_directories(directory_);
     io::write_csv(file, {"video", "game", "start_frame"}, rows);
+}
+
+std::vector<std::string> CsvHighlightStore::game_order() {
+    std::vector<std::string> games;
+    const fs::path file = directory_ / kGameOrderFile;
+    if (!fs::exists(file)) {
+        return games;
+    }
+    const auto rows = io::read_csv(file);
+    for (std::size_t r = 1; r < rows.size(); ++r) { // row 0 is the header
+        if (!rows[r].empty() && !rows[r][0].empty()) {
+            games.push_back(rows[r][0]);
+        }
+    }
+    return games;
+}
+
+void CsvHighlightStore::save_game_order(const std::vector<std::string>& games) {
+    const fs::path file = directory_ / kGameOrderFile;
+    if (games.empty()) { // back to the recording time
+        fs::remove(file);
+        return;
+    }
+    std::vector<io::CsvRow> rows;
+    for (const std::string& game : games) {
+        rows.push_back({game});
+    }
+    fs::create_directories(directory_);
+    io::write_csv(file, {"game"}, rows);
 }
 
 } // namespace ttrally::highlights

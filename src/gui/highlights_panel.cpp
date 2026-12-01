@@ -48,6 +48,8 @@ const ImU32 kStarHover = IM_COL32(255, 225, 130, 255);
 const ImU32 kStarUnlit = IM_COL32(150, 150, 150, 200);
 constexpr float kStarRadius = 0.42F; ///< of a star's cell
 constexpr const char* kOrderPayload = "RALLY_ORDER";
+constexpr const char* kGameOrderPayload = "GAME_ORDER";
+constexpr float kGameOrderHeightShare = 0.3F; ///< of the order window, for its list of games
 constexpr int kOrderColumns = 6;
 constexpr float kOrderWindowWidth = 620.0F;
 constexpr float kOrderWindowHeight = 560.0F;
@@ -676,6 +678,9 @@ struct HighlightsPanel::Impl {
     /// The chosen orders: a game's id -> its game video's, "" -> the match day video's
     std::map<std::string, std::vector<highlights::RallyKey>> orders;
     std::string order_of; ///< the video of the order window (see orders)
+    /// The order of the games in the match day video chosen by the user (video ids); empty: by
+    /// recording time
+    std::vector<std::string> game_order;
     bool editing_section = false; ///< the slow motion's section is drawn on the picture
     std::optional<highlights::RallyKey> preview_request; ///< a slow motion to be previewed
     std::optional<ImVec2> section_start; ///< where the drawing of the section began
@@ -710,6 +715,7 @@ struct HighlightsPanel::Impl {
         games.clear();
         recorded.clear();
         orders.clear();
+        game_order.clear();
         playing.reset();
         error.clear();
         store = days.store(video.work_dir);
@@ -719,6 +725,7 @@ struct HighlightsPanel::Impl {
             match = store->match_title().value_or(highlights::default_match_title(day));
             font = store->title_font();
             orders[""] = store->rally_order("");
+            game_order = store->game_order();
         } catch (const std::exception& failure) {
             error = std::format("Match day title: {}", failure.what());
         }
@@ -1113,16 +1120,8 @@ struct HighlightsPanel::Impl {
         for (const auto& [id, seconds] : shares) {
             day_s += seconds;
         }
-        // The games in the order they were recorded, as in the match day video
-        std::vector<Game*> by_time;
-        for (Game& game : games) {
-            by_time.push_back(&game);
-        }
-        std::ranges::stable_sort(by_time, {}, [&](const Game* game) {
-            const auto found = recorded.find(game->video.key());
-            return found == recorded.end() ? 0 : found->second;
-        });
-        for (Game* each : by_time) {
+        // The games in the order of the match day video
+        for (Game* each : games_in_day_order()) {
             Game& game = *each;
             ImGui::PushID(game.video.key().c_str());
             ImGui::TableNextRow();
@@ -1185,6 +1184,44 @@ struct HighlightsPanel::Impl {
         ImGui::EndTable();
     }
 
+    /// The games in the order of the match day video: as chosen by the user, else (and for
+    /// games not in that order) by recording time.
+    [[nodiscard]] std::vector<Game*> games_in_day_order() {
+        std::vector<Game*> ordered;
+        for (const std::size_t i : day_order()) {
+            ordered.push_back(&games[i]);
+        }
+        return ordered;
+    }
+    [[nodiscard]] std::vector<const Game*> games_in_day_order() const {
+        std::vector<const Game*> ordered;
+        for (const std::size_t i : day_order()) {
+            ordered.push_back(&games[i]);
+        }
+        return ordered;
+    }
+
+    /// Indices into `games` in the order of the match day video (see games_in_day_order).
+    [[nodiscard]] std::vector<std::size_t> day_order() const {
+        std::vector<std::size_t> by_time(games.size());
+        std::iota(by_time.begin(), by_time.end(), std::size_t{0});
+        std::ranges::stable_sort(by_time, {}, [&](std::size_t i) {
+            const auto found = recorded.find(games[i].video.key());
+            return found == recorded.end() ? 0 : found->second;
+        });
+        std::vector<std::string> ids;
+        std::map<std::string, std::size_t> index_of;
+        for (const std::size_t i : by_time) {
+            ids.push_back(games[i].video.video_id);
+            index_of[games[i].video.video_id] = i;
+        }
+        std::vector<std::size_t> ordered;
+        for (const std::string& id : highlights::apply_game_order(ids, game_order)) {
+            ordered.push_back(index_of.at(id));
+        }
+        return ordered;
+    }
+
     /// A rally of a highlight video: its game and its index in the game's rallies.
     using Entry = std::pair<const Game*, std::size_t>;
 
@@ -1196,15 +1233,11 @@ struct HighlightsPanel::Impl {
         if (only != nullptr) {
             chosen.push_back(only);
         } else {
-            for (const Game& game : games) {
-                if (game.highlights) {
-                    chosen.push_back(&game);
+            for (const Game* game : games_in_day_order()) {
+                if (game->highlights) {
+                    chosen.push_back(game);
                 }
             }
-            std::ranges::stable_sort(chosen, {}, [&](const Game* game) {
-                const auto found = recorded.find(game->video.key());
-                return found == recorded.end() ? 0 : found->second;
-            });
         }
         std::vector<highlights::RallyKey> chronological;
         std::map<std::pair<std::string, std::int64_t>, Entry> where;
@@ -1306,8 +1339,9 @@ struct HighlightsPanel::Impl {
             open_order = true;
         }
         ImGui::SetItemTooltip("Put the marked rallies of this video in your own order (by drag "
-                              "and drop); by default the games in the order they were "
-                              "recorded, each game's rallies by time");
+                              "and drop; for the match day video also whole games); by default "
+                              "the games in the order they were recorded, each game's rallies "
+                              "by time");
         ImGui::PopID();
     }
 
@@ -1332,6 +1366,10 @@ struct HighlightsPanel::Impl {
         ImGui::TextUnformatted(only != nullptr
                                    ? std::format("Game video of {}", order_of).c_str()
                                    : "Match day video");
+        if (only == nullptr) {
+            draw_game_order(entries);
+            ImGui::SeparatorText("Rallies");
+        }
         ImGui::TextColored(kMuted, "Drag a row onto another to move it there. Rallies marked "
                                    "later are placed by time.");
         std::optional<std::pair<std::size_t, std::size_t>> moved;
@@ -1366,6 +1404,9 @@ struct HighlightsPanel::Impl {
         }
         if (ImGui::Button("By time")) {
             save_order({});
+            if (only == nullptr) {
+                save_game_order({});
+            }
         }
         ImGui::SetItemTooltip("Back to the default: the games in the order they were recorded, "
                               "each game's rallies by time");
@@ -1374,6 +1415,87 @@ struct HighlightsPanel::Impl {
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
+    }
+
+    /// The games of the match day video, dragged into order; moving a game moves all its
+    /// rallies (a chosen order of the rallies is kept within each game). `entries`: the rallies
+    /// of the match day video in its order.
+    void draw_game_order(const std::vector<Entry>& entries) {
+        ImGui::SeparatorText("Games");
+        ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
+        ImGui::TextWrapped("Drag a game onto another to move it there, with all its rallies. "
+                           "Games marked later are placed by time.");
+        ImGui::PopStyleColor();
+        std::vector<const Game*> shown;
+        for (const Game* game : games_in_day_order()) {
+            if (game->highlights && game->highlights->selection.day_count() > 0) {
+                shown.push_back(game);
+            }
+        }
+        std::optional<std::pair<std::size_t, std::size_t>> moved;
+        constexpr ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
+                                          ImGuiTableFlags_BordersInnerV |
+                                          ImGuiTableFlags_SizingFixedFit;
+        if (ImGui::BeginTable("##game_order", 3, flags,
+                              {0, kOrderWindowHeight * kGameOrderHeightShare})) {
+            ImGui::TableSetupScrollFreeze(0, 1);
+            ImGui::TableSetupColumn("");
+            ImGui::TableSetupColumn("Game");
+            ImGui::TableSetupColumn("Rallies", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableHeadersRow();
+            for (std::size_t k = 0; k < shown.size(); ++k) {
+                const GameHighlights& marks = *shown[k]->highlights;
+                ImGui::PushID(static_cast<int>(k));
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::Selectable(std::format("{}", k + 1).c_str(), false,
+                                  ImGuiSelectableFlags_SpanAllColumns);
+                if (ImGui::BeginDragDropSource()) {
+                    ImGui::SetDragDropPayload(kGameOrderPayload, &k, sizeof(k));
+                    ImGui::TextUnformatted(marks.video_id.c_str());
+                    ImGui::EndDragDropSource();
+                }
+                if (ImGui::BeginDragDropTarget()) {
+                    if (const ImGuiPayload* payload =
+                            ImGui::AcceptDragDropPayload(kGameOrderPayload)) {
+                        moved = {*static_cast<const std::size_t*>(payload->Data), k};
+                    }
+                    ImGui::EndDragDropTarget();
+                }
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(marks.video_id.c_str());
+                ImGui::TableNextColumn();
+                ImGui::Text("%zu", marks.selection.day_count());
+                ImGui::PopID();
+            }
+            ImGui::EndTable();
+        }
+        if (!moved) {
+            return;
+        }
+        std::vector<std::string> ids;
+        for (const Game* game : shown) {
+            ids.push_back(game->video.video_id);
+        }
+        highlights::move_entry(ids, moved->first, moved->second);
+        if (!orders[""].empty()) { // the chosen order of the rallies follows, game by game
+            std::vector<highlights::RallyKey> keys;
+            for (const auto& [game, index] : entries) {
+                keys.push_back({game->highlights->video_id,
+                                game->highlights->selection.rallies()[index].start_frame});
+            }
+            save_order(highlights::group_by_games(keys, ids));
+        }
+        save_game_order(ids);
+    }
+
+    void save_game_order(const std::vector<std::string>& ids) {
+        game_order = ids;
+        try {
+            store->save_game_order(ids);
+        } catch (const std::exception& failure) {
+            error = std::format("Saving the order of the games: {}", failure.what());
+        }
     }
 
     /// One row of the order window, dragged and a target to drop on; returns the index of a row

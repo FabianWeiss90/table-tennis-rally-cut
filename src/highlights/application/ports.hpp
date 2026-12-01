@@ -51,6 +51,10 @@ class HighlightStore {
     /// its game video, empty for the match day video. Empty if none was chosen (time order).
     [[nodiscard]] virtual std::vector<RallyKey> rally_order(const std::string& game) = 0;
     virtual void save_rally_order(const std::string& game, const std::vector<RallyKey>& order) = 0;
+    /// The order of the games (video ids) in the match day video chosen by the user; empty if
+    /// none was chosen (by recording time).
+    [[nodiscard]] virtual std::vector<std::string> game_order() = 0;
+    virtual void save_game_order(const std::vector<std::string>& games) = 0;
 };
 
 /// The rallies a game's highlights are chosen from.

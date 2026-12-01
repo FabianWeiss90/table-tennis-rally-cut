@@ -55,8 +55,8 @@ constexpr int kFitFrames = 4; ///< frames to fit the output to the highlights pl
 constexpr int kPreviewHeight = 360;  ///< decoded preview size (shown scaled to the sidebar)
 constexpr int kDefaultPreviewPercent = 20; ///< far enough in to be past the warm-up
 constexpr float kSelectedVideoHeight = 440.0F; ///< preview and details below the video list
-constexpr int kThumbnailHeight = 72;           ///< decoded and shown size of the thumbnails
-constexpr float kThumbnailWidth = 128.0F;
+constexpr int kThumbnailHeight = 144;          ///< decoded and shown size of the thumbnails
+constexpr float kThumbnailWidth = 256.0F;
 constexpr float kSceneComboWidth = 64.0F;
 constexpr const char* kNoScene = "-";
 const ImVec4 kDone{0.5F, 0.85F, 0.5F, 1.0F};

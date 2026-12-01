@@ -12,6 +12,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
+#include <set>
 #include <stdexcept>
 
 using namespace ttrally::launcher;
@@ -101,6 +102,17 @@ class FakePreCutStore final : public PreCutStore {
     }
 
     std::map<std::filesystem::path, std::map<std::string, std::filesystem::path>> stored;
+};
+
+class FakeAlreadyCutStore final : public ttrally::shots::AlreadyCutStore {
+  public:
+    std::set<std::string> load(const std::filesystem::path& work_dir) override {
+        return stored[work_dir];
+    }
+    void save(const std::filesystem::path& work_dir, const std::set<std::string>& ids) override {
+        stored[work_dir] = ids;
+    }
+    std::map<std::filesystem::path, std::set<std::string>> stored;
 };
 
 class FakeMatchStore final : public MatchStore {
@@ -378,7 +390,7 @@ TEST_CASE("the ticked training videos survive choosing another video and rescans
     FakeScanner scanner;
     FakeRunner runner;
     LauncherSession session(scanner, runner, "ttrally", ".", "/lib");
-    auto train = [&]() -> CommandForm& { return session.forms()[8]; };
+    auto train = [&]() -> CommandForm& { return session.forms()[9]; };
     REQUIRE(train().name == "train");
     train().field("--videos")->value = "day-1/match-b\nday-2/match-c\n";
     session.select_video(1);
@@ -394,7 +406,7 @@ TEST_CASE("the session runs a command and reports its result") {
     LauncherSession session(scanner, runner, "/bin/ttrally", "/project", "/lib");
     CHECK(scanner.scanned == "/lib");
     REQUIRE(session.selected_video() == 0);
-    auto& cut = session.forms()[6];
+    auto& cut = session.forms()[7];
     REQUIRE(cut.name == "cut");
     cut.field("--before")->value = "3";
 
@@ -417,7 +429,7 @@ TEST_CASE("the session runs a command and reports its result") {
     CHECK_FALSE(session.running());
     CHECK(session.status() == "cut failed (exit code 1)");
     CHECK(scanner.scans == 2); // rescanned after the command
-    CHECK(session.forms()[6].field("--before")->value == "3"); // edits survive the rescan
+    CHECK(session.forms()[7].field("--before")->value == "3"); // edits survive the rescan
 }
 
 TEST_CASE("a pre-cut video chosen in the align form is kept for the video") {
@@ -556,7 +568,8 @@ TEST_CASE("which steps a batch can run, has done and lacks the input for") {
 
 TEST_CASE("a pipeline plans per video the ticked steps still to do") {
     VideoEntry entry = video("match-a");
-    CHECK(default_pipeline() == std::vector<std::string>{"features", "detect", "proxy"});
+    CHECK(default_pipeline() ==
+          std::vector<std::string>{"shots", "features", "detect", "proxy"});
     const std::vector<std::string> steps{"features", "detect", "proxy", "cut"};
     CHECK(pipeline_for(steps, entry, BatchScope::Missing) == steps);
     entry.features_model = "dinov2";
@@ -578,6 +591,76 @@ TEST_CASE("a pipeline plans per video the ticked steps still to do") {
     const std::vector<std::string> ticked{"cut", "align"};
     CHECK(pipeline_for(ticked, video("match-b"), BatchScope::All) ==
           std::vector<std::string>{"align", "cut"});
+}
+
+TEST_CASE("an already cut video only finds its rallies from cuts, gets a proxy and is refined") {
+    VideoEntry entry = video("cut-game");
+    entry.already_cut = true;
+    for (const char* step : {"align", "annotate", "features", "detect", "cut"}) {
+        INFO(step);
+        CHECK_FALSE(applies(step, entry));
+        CHECK(missing_input(step, entry) == "already cut");
+    }
+    for (const char* step : {"shots", "proxy", "refine", "highlights", "train"}) {
+        CHECK(applies(step, entry));
+    }
+    CHECK_FALSE(applies("shots", video("match-a")));
+    CHECK(missing_input("shots", video("match-a")) == "not already cut");
+
+    const std::vector<std::string> steps = default_pipeline();
+    CHECK(pipeline_for(steps, entry, BatchScope::Missing) ==
+          std::vector<std::string>{"shots", "proxy"});
+    entry.shots = true;
+    CHECK(pipeline_for(steps, entry, BatchScope::Missing) == std::vector<std::string>{"proxy"});
+    CHECK(pipeline_for(steps, entry, BatchScope::All) ==
+          std::vector<std::string>{"shots", "proxy"});
+    entry.proxy = true;
+    CHECK(pipeline_for(steps, entry, BatchScope::Missing).empty());
+    // The other videos never find rallies from cuts
+    CHECK(pipeline_for(steps, video("match-a"), BatchScope::All) ==
+          std::vector<std::string>{"features", "detect", "proxy"});
+
+    WorkspaceSnapshot snapshot = workspace();
+    const CommandForm shots = form_named(forms_for(entry, snapshot), "shots");
+    CHECK(shots.arguments() ==
+          std::vector<std::string>{"shots", "/lib/day-1/cut-game_FHD.mp4", "--video-id",
+                                   "cut-game", "--out-dir",
+                                   in_library("day-1/ttrally-data/shots"), "--cache-dir",
+                                   in_library("day-1/ttrally-data/cache")});
+    // Refine corrects the rallies from cuts
+    const CommandForm refine = form_named(forms_for(entry, snapshot), "refine");
+    CHECK(refine.fields[1].value == in_library("day-1/ttrally-data/shots/cut-game.csv"));
+    CHECK(form_named(forms_for(video("match-a"), snapshot), "refine").fields[1].value ==
+          in_library("day-1/ttrally-data/detections/match-a.csv"));
+}
+
+TEST_CASE("ticking a video as already cut stores it and fills the forms in again") {
+    FakeScanner scanner;
+    FakeRunner runner;
+    FakeAlreadyCutStore store;
+    LauncherSession session(scanner, runner, "ttrally", ".", "/lib", nullptr, nullptr, &store);
+    session.select_match_day("day-1");
+    const VideoEntry first = session.workspace().videos[0];
+    // The scanner reads what the store holds
+    scanner.snapshot.videos[0].already_cut = true;
+    session.set_already_cut(first, true);
+    CHECK(store.stored[first.work_dir] == std::set<std::string>{"match-a"});
+    CHECK(session.selected_match_day() == "day-1"); // still chosen as a whole
+    CHECK(form_named(session.forms(), "refine").fields[1].value ==
+          in_library("day-1/ttrally-data/shots/match-a.csv"));
+
+    // A batch of features leaves the already cut video out
+    session.run_batch(form_named(session.forms(), "features"), BatchScope::All);
+    CHECK(session.log().find("features for match day day-1: 1 to run") != std::string::npos);
+    CHECK(runner.started.arguments[1] == "/lib/day-1/match-b_FHD.mp4");
+    runner.is_running = false;
+    session.poll();
+
+    scanner.snapshot.videos[0].already_cut = false;
+    session.set_already_cut(session.workspace().videos[0], false);
+    CHECK(store.stored[first.work_dir].empty());
+    LauncherSession without(scanner, runner, "ttrally", ".", "/lib");
+    CHECK_THROWS_AS(without.set_already_cut(first, true), std::logic_error);
 }
 
 TEST_CASE("the match day's form leaves out the fields that follow from the video") {

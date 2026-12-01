@@ -42,6 +42,10 @@ struct VideoEntry {
     /// then their part list, read as one video. Empty for a single file.
     std::vector<std::string> parts;
     std::vector<double> part_starts_s; ///< where each part begins on the match's timeline
+    /// Already cut to its rallies by someone else (ticked in the launcher): no labels, features
+    /// or detections; its rallies come from its hard cuts (shots), only for the highlights.
+    bool already_cut = false;
+    bool shots = false; ///< its rallies from the hard cuts were found
 
     /// Unique in the library: "<match day>/<video id>".
     [[nodiscard]] std::string key() const { return match_day + "/" + video_id; }

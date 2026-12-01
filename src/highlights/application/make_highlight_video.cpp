@@ -4,6 +4,7 @@
 
 #include "cutting/domain/resolution.hpp"
 #include "cutting/application/section_planning.hpp"
+#include "highlights/application/highlight_length.hpp"
 #include "media/application/media_error.hpp"
 
 #include <algorithm>
@@ -231,7 +232,8 @@ std::vector<Clip> MakeHighlightVideo::clips_of(const StoredHighlights& game,
     }
     std::vector<Clip> clips;
     for (const cutting::CutSection& section :
-         cutting::plan_sections(spans, request.margins, timeline.timeline, timeline.frames)) {
+         cutting::plan_sections(spans, game_margins(request.margins, game.already_cut),
+                                timeline.timeline, timeline.frames)) {
         clips.push_back({.video = game.video,
                          .start_s = section.start_s,
                          .end_s = section.end_s,

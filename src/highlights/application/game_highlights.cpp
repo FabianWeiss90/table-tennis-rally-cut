@@ -16,7 +16,8 @@ std::optional<GameHighlights> open_game_highlights(RallySource& rallies, Highlig
     }
     GameHighlights game{.video_id = video_id, .video = video, .selection = {}, .title = {},
                         .fps = list->fps, .source = list->source, .chosen_source = chosen,
-                        .sources = rallies.sources(video_id)};
+                        .sources = rallies.sources(video_id),
+                        .already_cut = list->already_cut};
     if (saved) {
         game.selection = HighlightSelection(carry_over_marks(list->rallies, saved->rallies),
                                             saved->coupled);
@@ -35,7 +36,8 @@ void save_game_highlights(HighlightStore& store, const GameHighlights& game) {
                                .rallies = game.selection.rallies(),
                                .coupled = game.selection.coupled(),
                                .title = game.title,
-                               .source = game.chosen_source});
+                               .source = game.chosen_source,
+                               .already_cut = game.already_cut});
 }
 
 } // namespace ttrally::highlights

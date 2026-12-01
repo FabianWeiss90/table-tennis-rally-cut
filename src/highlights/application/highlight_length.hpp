@@ -11,6 +11,13 @@
 
 namespace ttrally::highlights {
 
+/// The margins of a game's clips: none for a video already cut to its rallies by someone else
+/// (its rallies are the clips as they were cut; margins would show the neighbouring shots).
+[[nodiscard]] constexpr cutting::Margins game_margins(cutting::Margins margins,
+                                                      bool already_cut) noexcept {
+    return already_cut ? cutting::Margins{.before_s = 0.0, .after_s = 0.0} : margins;
+}
+
 /// Which marks a highlight video takes.
 enum class HighlightVideo {
     Game,     ///< the game highlights of one game
@@ -29,6 +36,7 @@ struct TimedRally {
     std::string game; ///< video id
     HighlightRally rally;
     double fps = 0.0;
+    bool already_cut = false; ///< its game's clips get no margins (see game_margins)
 };
 
 /// Seconds of the clips of rallies in the order of a highlight video: rallies of one game that
@@ -46,6 +54,7 @@ struct TimedRally {
 struct GameMarks {
     HighlightSelection selection;
     double fps = 0.0;
+    bool already_cut = false; ///< its clips get no margins (see game_margins)
 };
 
 /// How many rallies every game gives to a match day video that should last at most `max_s`.

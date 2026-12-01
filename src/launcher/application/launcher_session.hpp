@@ -5,6 +5,7 @@
 #include "launcher/application/ports.hpp"
 #include "launcher/domain/batch.hpp"
 #include "launcher/domain/forms.hpp"
+#include "shots/application/find_cut_rallies.hpp"
 
 #include <cstddef>
 #include <deque>
@@ -22,10 +23,12 @@ class LauncherSession {
   public:
     /// `ttrally` is the program run for the tool's own commands (normally this executable); the
     /// commands run in the project directory (which holds weights/ and the training). A pre-cut
-    /// video chosen in the align form is kept in `pre_cuts` (if given) for the video.
+    /// video chosen in the align form is kept in `pre_cuts` (if given) for the video; videos
+    /// ticked as already cut in `already_cut`.
     LauncherSession(WorkspaceScanner& scanner, ProcessRunner& runner, std::string ttrally,
                     std::filesystem::path project_directory, std::filesystem::path library,
-                    PreCutStore* pre_cuts = nullptr, MatchStore* matches = nullptr);
+                    PreCutStore* pre_cuts = nullptr, MatchStore* matches = nullptr,
+                    shots::AlreadyCutStore* already_cut = nullptr);
 
     [[nodiscard]] const WorkspaceSnapshot& workspace() const noexcept { return workspace_; }
     [[nodiscard]] const std::filesystem::path& library() const noexcept { return library_; }
@@ -57,6 +60,11 @@ class LauncherSession {
     /// Splits a match (a video with parts) into its parts again and rescans; its own results
     /// stay, unused, until it is joined again under its id.
     void split_match(const VideoEntry& match);
+    /// Ticks or unticks a video as already cut to its rallies by someone else (see
+    /// VideoEntry::already_cut) and rescans; the forms are filled in again for the selected
+    /// video. Throws std::logic_error (no store, a command running) or std::runtime_error (the
+    /// list cannot be written).
+    void set_already_cut(const VideoEntry& video, bool already_cut);
 
     /// Scans the workspace again; keeps the selection and the form values, updates the
     /// suggestions.
@@ -130,6 +138,7 @@ class LauncherSession {
     ProcessRunner& runner_;
     PreCutStore* pre_cuts_;
     MatchStore* matches_;
+    shots::AlreadyCutStore* already_cut_;
     std::string ttrally_;
     std::filesystem::path project_directory_;
     std::filesystem::path library_;

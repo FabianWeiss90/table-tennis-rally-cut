@@ -905,8 +905,9 @@ struct HighlightsPanel::Impl {
         ImGui::TableNextColumn();
         if (ImGui::SmallButton(">")) {
             playing = {game.video.key(), i};
-            const auto before = static_cast<std::int64_t>(std::lround(margins.before_s * fps));
-            const auto after = static_cast<std::int64_t>(std::lround(margins.after_s * fps));
+            const cutting::Margins own = highlights::game_margins(margins, marks.already_cut);
+            const auto before = static_cast<std::int64_t>(std::lround(own.before_s * fps));
+            const auto after = static_cast<std::int64_t>(std::lround(own.after_s * fps));
             player.play(game.video, rally.start_frame - before, rally.end_frame + after, fps);
         }
         ImGui::SetItemTooltip("Watch it (with the margins before and after)");
@@ -1140,7 +1141,7 @@ struct HighlightsPanel::Impl {
         for (const auto& [game, index] : in_order(only)) {
             const GameHighlights& marks = *game->highlights;
             timed.push_back({marks.video_id, marks.selection.rallies()[index],
-                             marks.fps > 0 ? marks.fps : kFallbackFps});
+                             marks.fps > 0 ? marks.fps : kFallbackFps, marks.already_cut});
         }
         return highlights::ordered_clip_lengths(timed, margins);
     }
@@ -1311,8 +1312,9 @@ struct HighlightsPanel::Impl {
         ImGui::TableNextColumn();
         if (ImGui::SmallButton(">")) {
             playing = {game->video.key(), index};
-            const auto before = static_cast<std::int64_t>(std::lround(margins.before_s * fps));
-            const auto after = static_cast<std::int64_t>(std::lround(margins.after_s * fps));
+            const cutting::Margins own = highlights::game_margins(margins, marks.already_cut);
+            const auto before = static_cast<std::int64_t>(std::lround(own.before_s * fps));
+            const auto after = static_cast<std::int64_t>(std::lround(own.after_s * fps));
             player.play(game->video, rally.start_frame - before, rally.end_frame + after, fps);
         }
         ImGui::SetItemTooltip("Watch it in the player");
@@ -1681,7 +1683,8 @@ struct HighlightsPanel::Impl {
         for (const Game& game : games) {
             if (game.highlights) {
                 marks.push_back({game.highlights->selection,
-                                 game.highlights->fps > 0 ? game.highlights->fps : kFallbackFps});
+                                 game.highlights->fps > 0 ? game.highlights->fps : kFallbackFps,
+                                 game.highlights->already_cut});
             }
         }
         const highlights::DayFit fit =

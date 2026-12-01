@@ -23,6 +23,9 @@ struct StoredHighlights {
     bool coupled = true;
     Title title;
     std::string source{}; ///< the kind of cut list chosen for the rallies; empty: the default
+    /// The video was already cut to its rallies by someone else: its clips get no margins
+    /// (they would show the neighbouring shots).
+    bool already_cut = false;
 };
 
 /// Port: the highlight marks of the games of a match day.
@@ -55,6 +58,7 @@ struct RallyList {
     std::vector<HighlightRally> rallies; ///< without marks
     double fps = 0.0;                    ///< frame rate of the original
     std::string source;                  ///< e.g. "complete labels", "refined detections"
+    bool already_cut = false; ///< the video was already cut to its rallies (see StoredHighlights)
 };
 
 /// Port: the rallies of a game, from the same cut list `cut` uses (the refined detections if

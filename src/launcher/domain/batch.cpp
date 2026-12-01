@@ -11,6 +11,10 @@ namespace {
 
 constexpr std::string_view kOutputFlag = "--out";
 constexpr std::string_view kProxyStep = "proxy";
+constexpr std::string_view kShotsStep = "shots";
+/// Commands only for videos that were not already cut (they need the untrimmed original).
+constexpr std::array<std::string_view, 5> kOriginalOnly{"align", "annotate", "features", "detect",
+                                                        "cut"};
 
 const Field* find(const CommandForm& form, const Field& like) {
     const auto it = std::ranges::find_if(form.fields, [&](const Field& field) {
@@ -25,7 +29,17 @@ bool supports_batch(std::string_view command) {
     return std::ranges::find(kPipelineSteps, command) != kPipelineSteps.end();
 }
 
+bool applies(std::string_view command, const VideoEntry& video) {
+    if (command == kShotsStep) {
+        return video.already_cut;
+    }
+    return !video.already_cut || std::ranges::find(kOriginalOnly, command) == kOriginalOnly.end();
+}
+
 bool step_done(std::string_view command, const VideoEntry& video) {
+    if (command == kShotsStep) {
+        return video.shots;
+    }
     if (command == "align") {
         return video.aligned;
     }
@@ -45,6 +59,9 @@ bool step_done(std::string_view command, const VideoEntry& video) {
 }
 
 std::string missing_input(std::string_view command, const VideoEntry& video) {
+    if (!applies(command, video)) {
+        return video.already_cut ? "already cut" : "not already cut";
+    }
     if (command == "align" && video.cut_candidates.empty()) {
         return "no pre-cut video";
     }
@@ -54,18 +71,18 @@ std::string missing_input(std::string_view command, const VideoEntry& video) {
     return {};
 }
 
-std::vector<std::string> default_pipeline() { return {"features", "detect", "proxy"}; }
+std::vector<std::string> default_pipeline() { return {"shots", "features", "detect", "proxy"}; }
 
 std::vector<std::string> pipeline_for(std::span<const std::string> steps, const VideoEntry& video,
                                       BatchScope scope) {
     std::vector<std::string> planned;
     bool stale = false; // an earlier step runs, so this one's result is out of date
     for (const std::string_view step : kPipelineSteps) {
-        if (std::ranges::find(steps, step) == steps.end()) {
+        if (std::ranges::find(steps, step) == steps.end() || !applies(step, video)) {
             continue;
         }
-        // The proxy depends only on the original, and nothing depends on it
-        const bool independent = step == kProxyStep;
+        // The proxy and the shots depend only on the video, and nothing depends on them
+        const bool independent = step == kProxyStep || step == kShotsStep;
         if (scope == BatchScope::All || (stale && !independent) || !step_done(step, video)) {
             planned.emplace_back(step);
             stale = stale || !independent;

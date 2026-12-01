@@ -182,6 +182,18 @@ ttrally_layer(ttrally_proxy_infrastructure
     SOURCES proxy/infrastructure/ffmpeg_proxy_writer.cpp
     DEPENDS ttrally_proxy_application ttrally_cutting_infrastructure ttrally_ffmpeg)
 
+# Shots context (rallies of videos someone else already cut, from their hard cuts)
+ttrally_layer(ttrally_shots_domain
+    SOURCES shots/domain/hard_cuts.cpp)
+
+ttrally_layer(ttrally_shots_application
+    SOURCES shots/application/find_cut_rallies.cpp
+    DEPENDS ttrally_shots_domain ttrally_media_application)
+
+ttrally_layer(ttrally_shots_infrastructure
+    SOURCES shots/infrastructure/csv_shot_files.cpp
+    DEPENDS ttrally_shots_application ttrally_annotation_infrastructure ttrally_shared_io)
+
 # Highlights context (highlight videos of a game or a match day)
 find_package(Stb REQUIRED)
 find_package(NanoSVG CONFIG REQUIRED)
@@ -212,7 +224,7 @@ ttrally_layer(ttrally_highlights_infrastructure
         highlights/infrastructure/title_composer.cpp
     DEPENDS
         ttrally_highlights_application ttrally_cutting_infrastructure
-        ttrally_annotation_infrastructure ttrally_shared_io)
+        ttrally_annotation_infrastructure ttrally_shots_infrastructure ttrally_shared_io)
 target_include_directories(ttrally_highlights_infrastructure SYSTEM PRIVATE ${Stb_INCLUDE_DIR})
 target_link_libraries(ttrally_highlights_infrastructure PRIVATE NanoSVG::nanosvgrast)
 
@@ -230,7 +242,8 @@ ttrally_layer(ttrally_launcher_application
     SOURCES
         launcher/application/detect_scenes.cpp
         launcher/application/launcher_session.cpp
-    DEPENDS ttrally_launcher_domain ttrally_media_domain ttrally_shared_kernel)
+    DEPENDS ttrally_launcher_domain ttrally_media_domain ttrally_shots_application
+        ttrally_shared_kernel)
 
 ttrally_layer(ttrally_launcher_infrastructure
     SOURCES
@@ -242,7 +255,7 @@ ttrally_layer(ttrally_launcher_infrastructure
         launcher/infrastructure/subprocess_runner.cpp
     DEPENDS
         ttrally_launcher_application ttrally_annotation_infrastructure ttrally_media_infrastructure
-        ttrally_shared_io
+        ttrally_shots_infrastructure ttrally_shared_io
     PRIVATE_DEPENDS ttrally_ffmpeg)
 
 # ONNX Runtime (prebuilt, never downloaded by the build). Default: external/onnxruntime (own
@@ -312,7 +325,8 @@ add_executable(ttrally
     cli/highlights_command.cpp
     cli/main.cpp
     cli/proxy_command.cpp
-    cli/repair_mp4_command.cpp)
+    cli/repair_mp4_command.cpp
+    cli/shots_command.cpp)
 target_link_libraries(ttrally PRIVATE
     ttrally_options
     ttrally_alignment_infrastructure
@@ -321,6 +335,7 @@ target_link_libraries(ttrally PRIVATE
     ttrally_highlights_infrastructure
     ttrally_media_infrastructure
     ttrally_proxy_infrastructure
+    ttrally_shots_infrastructure
     CLI11::CLI11)
 if(TTRALLY_HAS_ORT)
     target_sources(ttrally PRIVATE cli/detect_command.cpp cli/features_command.cpp)

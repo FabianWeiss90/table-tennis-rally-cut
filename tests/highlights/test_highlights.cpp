@@ -203,6 +203,24 @@ TEST_CASE("the length of a highlight video follows the marks, margins and cross-
     CHECK(clip_lengths(start, HighlightVideo::Game, margins, kFps)[0] == Approx(2.5));
 }
 
+TEST_CASE("the clips of an already cut game get no margins") {
+    const cutting::Margins margins{.before_s = 1.0, .after_s = 1.5};
+    CHECK(game_margins(margins, false).before_s == 1.0);
+    CHECK(game_margins(margins, true).before_s == 0.0);
+    CHECK(game_margins(margins, true).after_s == 0.0);
+    // 10 s to 20 s; with margins 9 s to 21.5 s
+    const HighlightRally marked = rally(600, 1199, true, true);
+    const std::vector<TimedRally> own{{.game = "g", .rally = marked, .fps = kFps}};
+    const std::vector<TimedRally> cut{
+        {.game = "g", .rally = marked, .fps = kFps, .already_cut = true}};
+    CHECK(ordered_clip_lengths(own, margins)[0] == Approx(12.5));
+    CHECK(ordered_clip_lengths(cut, margins)[0] == Approx(10.0));
+    const std::vector<GameMarks> games{
+        {.selection = HighlightSelection({marked}), .fps = kFps, .already_cut = true}};
+    CHECK(fit_match_day(games, 10.0, margins, 0.0).per_game == 1);
+    CHECK(fit_match_day(games, 9.9, margins, 0.0).per_game == 0);
+}
+
 TEST_CASE("the longest rallies are marked for the match day, game marks stay") {
     HighlightSelection selection({rally(0, 99, true), rally(200, 499), rally(600, 799, true, true),
                                   rally(900, 1199)});
@@ -423,6 +441,13 @@ TEST_CASE("opening a game's highlights") {
         CHECK(rallies.requested_source.empty()); // the default cut list
         CHECK(game->sources == std::vector<std::string>{"refined detections", "detections"});
     }
+    SECTION("an already cut game is kept as such") {
+        rallies.list->already_cut = true;
+        const auto game = open_game_highlights(rallies, store, "weiss-ohrstedt", video, 2);
+        REQUIRE(game);
+        CHECK(game->already_cut);
+        CHECK(store.saved["weiss-ohrstedt"].already_cut);
+    }
     SECTION("the cut list chosen for the game is kept") {
         store.saved["weiss-ohrstedt"] = {.video = video,
                                          .rallies = {rally(200, 239, true, true)},
@@ -457,6 +482,14 @@ TEST_CASE("MakeHighlightVideo builds the clips of the marked rallies") {
     MakeHighlightVideo make(library, library, store, renderer, progress);
     const cutting::Margins margins{.before_s = 1.0, .after_s = 1.0};
 
+    SECTION("an already cut game: its rallies as they are, without margins") {
+        store.saved["a"].already_cut = true;
+        static_cast<void>(make.execute(request("a", margins)));
+        REQUIRE(renderer.clips.size() == 3);
+        CHECK(renderer.clips[0].start_s == Approx(2.0));
+        CHECK(renderer.clips[0].end_s == Approx(3.0));
+        CHECK(renderer.clips[1].start_s == Approx(4.0));
+    }
     SECTION("a game: its game highlights with its title, overlapping margins merged") {
         const auto result = make.execute(request("a", margins));
         CHECK(result.rallies == 3);

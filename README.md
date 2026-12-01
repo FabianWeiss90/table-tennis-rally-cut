@@ -51,6 +51,10 @@ without notice.
 9. **`highlights` (optional):** the best rallies of a game or of a whole match day, chosen in the
    launcher, as one video with cross-fades and the players' names.
 
+Videos that someone else already cut to their rallies can join a match day only for the
+highlights: their rallies are found from their hard cuts (`shots`), see
+[Videos already cut by others](#videos-already-cut-by-others).
+
 Everything that touches video runs in C++. Python is only needed to **train** models, never to
 **use** the tool. Because the C++ tool also produces the training features, preprocessing is
 identical between training and inference.
@@ -379,6 +383,40 @@ from what the names have in common, e.g. `Kaether-Baumgarten-1.MP4` and `-2.MP4`
   files had before (align, labels, features, ...) stay on disk but are not used; the match starts
   without. The files must share codec and picture size, as the files of one recording do.
 
+### Videos already cut by others
+
+A video that someone else already cut to its rallies (hard cuts, no untrimmed original) can go
+into the highlights of a match day. Put it into the match day folder like the originals, select
+it in the launcher and tick **Already cut (by someone else)** below its preview (stored in
+`<match day>/ttrally-data/already-cut.csv`).
+
+- **Only for the highlights:** it gets no align, labels, features, detections or cuts, is never
+  trained on, and only the tabs that fit are shown: **Rallies from cuts**, Proxy, Refine,
+  Highlights. Its status line shows rallies from cuts, proxy and refine.
+- **Rallies from cuts** (`ttrally shots`): decodes every frame small (160x90, grey), measures per
+  frame how much of the picture changed clearly from the frame before, and takes a frame as a hard
+  cut where that change is large (at least 1.5 % of the picture, `--min-change`) and at least 4
+  times the average of the frames within half a second around it (`--contrast`). This finds a cut
+  between two cameras as well as one between two rallies of the same fixed camera, where only the
+  players jump to other places. The shots between the cuts are the rallies; shots shorter than
+  1 s (`--min-length`) are left out. Written in the label format to
+  `<match day>/ttrally-data/shots/<video id>.csv`; the output lists every cut with its time.
+  Fades between shots are not found.
+- **Refine:** opens the rallies from cuts in the annotation window, as for detections: two
+  halves of a wrongly found cut are merged by dragging an edge onto the neighbour, a missed cut
+  is fixed by shortening the rally and adding the second one. Saved in `refined/` and used
+  instead of the rallies from cuts.
+- **Highlights:** the rallies are listed like those of the other games ("rallies from cuts" or
+  "refined rallies from cuts"). Their clips get **no margins**, since the video was cut already
+  (margins would show the neighbouring shots).
+- **Pipeline and Compute all/missing:** the step **shots** (ticked by default) runs only for
+  already cut videos, the other steps only for the other videos (the proxy for both).
+
+```sh
+ttrally shots CUT_VIDEO --video-id ID --out-dir <match day>/ttrally-data/shots \
+    [--min-length 1] [--min-change 1.5] [--contrast 4] [--decode-backend auto]
+```
+
 ### White balance
 
 Videos recorded with automatic white balance and exposure differ in colour and brightness, also
@@ -432,8 +470,9 @@ the window remembers it and the video selected last (in `~/.config/ttrally/`, on
   same library keeps it.
   Below, a preview frame of the selected video; the slider picks another position (the frame is
   decoded in the background).
-- **Right:** a tab per command (align, annotate, features, detect, proxy, refine, cut,
-  highlights, train), filled in for
+- **Right:** a tab per command (align, annotate, features, detect, proxy, rallies from cuts,
+  refine, cut, highlights, train; an [already cut video](#videos-already-cut-by-others) shows
+  only its own), filled in for
   the selected video: its pre-cut version, its id (suggested from the file name, e.g.
   `Weiss-Heinemeier_FHD.MP4` → `weiss-heinemeier`), the paths in the match day's
   `ttrally-data/`, and suggestions such as the image models and detectors in the library's
@@ -457,8 +496,9 @@ the window remembers it and the video selected last (in `~/.config/ttrally/`, on
   all" computes the features again even if they are current. Annotate and refine need a single
   game; train is the same as for a video. The **Matches** tab (first) joins the files of a match
   recorded in several parts, see [Matches of several files](#matches-of-several-files).
-- **Pipeline** (only for a whole match day): ticks for the steps align, features, detect, proxy
-  and cut (default features → detect → proxy; cut only when ticked, usually after refining),
+- **Pipeline** (only for a whole match day): ticks for the steps shots, align, features, detect,
+  proxy and cut (default shots → features → detect → proxy; cut only when ticked, usually after
+  refining; shots only runs for already cut videos, the others only for the other videos),
   and below them every game of the match day with a tick (run it or not; "Tick all" / "Tick
   none") and its own choice: **missing** starts the game at its first ticked step without a
   result and runs the later ones too (they would be out of date otherwise), **all** runs every

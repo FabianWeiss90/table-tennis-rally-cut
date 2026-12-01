@@ -10,6 +10,7 @@
 #include "launcher/infrastructure/csv_scene_store.hpp"
 #include "media/infrastructure/part_list.hpp"
 #include "shared/io/json.hpp"
+#include "shots/infrastructure/csv_shot_files.hpp"
 
 #include <algorithm>
 #include <array>
@@ -210,6 +211,7 @@ void scan_match_day(const fs::path& match_day, WorkspaceSnapshot& workspace) {
     const auto scenes = load_or_empty([&] { return CsvSceneStore().load(work); });
     const auto chosen = load_or_empty([&] { return CsvPreCutStore().load(work); });
     const auto matches = load_or_empty([&] { return CsvMatchStore().load(work); });
+    const auto already_cut = load_or_empty([&] { return shots::CsvAlreadyCutStore().load(work); });
     std::vector<VideoEntry> day;
     for (const fs::path& video : entries(match_day, [](const fs::directory_entry& entry) {
              return entry.is_regular_file() && is_video(entry.path());
@@ -231,6 +233,8 @@ void scan_match_day(const fs::path& match_day, WorkspaceSnapshot& workspace) {
     }
     std::ranges::stable_sort(day, {}, &VideoEntry::video_id);
     for (VideoEntry& entry : day) {
+        entry.already_cut = already_cut.contains(entry.video_id);
+        entry.shots = fs::exists(work / shots::kShotsFolder / (entry.video_id + ".csv"));
         if (const auto scene = scenes.find(entry.video_id); scene != scenes.end()) {
             entry.scene = scene->second;
         }

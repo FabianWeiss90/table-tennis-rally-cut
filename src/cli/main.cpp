@@ -12,6 +12,7 @@
 #include "cli/cut_command.hpp"
 #include "cli/proxy_command.hpp"
 #include "cli/repair_mp4_command.hpp"
+#include "cli/shots_command.hpp"
 #include "cli/devices_command.hpp"
 #include "cli/highlights_command.hpp"
 #include "media/infrastructure/ffmpeg_logging.hpp"
@@ -41,6 +42,7 @@ int main(int argc, char** argv) {
     ttrally::cli::CutCommand cut(app);
     ttrally::cli::HighlightsCommand highlights(app);
     ttrally::cli::ProxyCommand proxy(app);
+    ttrally::cli::ShotsCommand shots(app);
     ttrally::cli::DevicesCommand devices(app);
     ttrally::cli::RepairMp4Command repair_mp4(app);
 
@@ -75,6 +77,9 @@ int main(int argc, char** argv) {
         }
         if (proxy.selected()) {
             return proxy.run();
+        }
+        if (shots.selected()) {
+            return shots.run();
         }
         if (devices.selected()) {
             return devices.run();

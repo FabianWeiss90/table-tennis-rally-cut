@@ -23,6 +23,7 @@ struct GameHighlights {
     std::string source; ///< where the rallies come from, e.g. "refined detections"
     std::string chosen_source{}; ///< the kind of cut list chosen for the game; empty: default
     std::vector<std::string> sources{}; ///< the kinds the game has, the default first
+    bool already_cut = false; ///< clips without margins (see StoredHighlights)
 };
 
 /// The highlights of a game with the current rallies of its cut list (the one chosen for the

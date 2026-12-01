@@ -48,6 +48,18 @@ class OneVideo final : public launcher::WorkspaceScanner {
             video.detected = true;
             workspace.videos.push_back(video);
         }
+        if (already_cut) {
+            launcher::VideoEntry cut = video;
+            cut.video_id = "cut-by-others";
+            cut.original = "/lib/2026-10-03 Club/Cut-By-Others.mp4";
+            cut.cut_candidates.clear();
+            cut.aligned = false;
+            cut.detected = false;
+            cut.annotation = launcher::AnnotationProgress::None;
+            cut.already_cut = true;
+            cut.shots = true;
+            workspace.videos.push_back(cut);
+        }
         if (second_day) {
             launcher::VideoEntry away = video;
             away.match_day = "2026-10-10 Away";
@@ -62,6 +74,7 @@ class OneVideo final : public launcher::WorkspaceScanner {
     int extra_videos = 0; ///< more videos of the match day
     bool with_match = false; ///< a match of two files too
     bool second_day = false; ///< a second match day with one video
+    bool already_cut = false; ///< a video already cut by someone else too
 };
 
 /// White balance settings in memory.
@@ -259,6 +272,30 @@ TEST_CASE("the launcher opens the match day opened last, chosen as a whole if it
     REQUIRE(settings.day);
     CHECK(settings.day->name == "2026-10-10 Away");
     CHECK(settings.day->whole);
+    if (keep == nullptr) {
+        std::filesystem::remove(screenshot);
+    }
+}
+
+TEST_CASE("an already cut video shows only its own steps and tabs") {
+    use_offscreen_video_driver();
+    OneVideo scanner;
+    scanner.already_cut = true;
+    IdleRunner runner;
+    launcher::LauncherSession session(scanner, runner, "ttrally", ".", "/lib");
+    session.select_video(1);
+    REQUIRE(session.workspace().videos[1].already_cut);
+    const char* keep = std::getenv("TTRALLY_SCREENSHOT_DIR");
+    const auto screenshot = (keep != nullptr ? std::filesystem::path(keep)
+                                             : std::filesystem::temp_directory_path()) /
+                            "launcher_already_cut.bmp";
+    GreyPreview preview;
+    gui::LauncherOptions options;
+    options.max_frames = 10;
+    options.screenshot = screenshot;
+    options.first_tab = "shots";
+    gui::run_launcher(session, preview, options);
+    CHECK(std::filesystem::file_size(screenshot) > 0);
     if (keep == nullptr) {
         std::filesystem::remove(screenshot);
     }

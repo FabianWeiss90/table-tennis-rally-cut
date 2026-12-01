@@ -9,6 +9,7 @@
 #include "launcher/infrastructure/ffmpeg_video_preview.hpp"
 #include "launcher/infrastructure/library_scanner.hpp"
 #include "launcher/infrastructure/subprocess_runner.hpp"
+#include "shots/infrastructure/csv_shot_files.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -129,6 +130,25 @@ TEST_CASE("scenes are stored per match day and read by the scanner") {
     REQUIRE(workspace.videos.size() == 2);
     CHECK(workspace.videos[0].scene == "B");
     CHECK(workspace.videos[1].scene.empty());
+    fs::remove_all(library);
+}
+
+TEST_CASE("the scanner reads which videos were already cut and their rallies from cuts") {
+    const fs::path library = temp_dir();
+    const fs::path day = library / "day";
+    const fs::path work = day / "ttrally-data";
+    touch(day / "Match-A.mp4");
+    touch(day / "Cut-Game.mp4");
+    ttrally::shots::CsvAlreadyCutStore().save(work, {"cut-game"});
+    WorkspaceSnapshot workspace = LibraryScanner(library).scan(library);
+    REQUIRE(workspace.videos.size() == 2);
+    CHECK(workspace.videos[0].video_id == "cut-game");
+    CHECK(workspace.videos[0].already_cut);
+    CHECK_FALSE(workspace.videos[0].shots);
+    CHECK_FALSE(workspace.videos[1].already_cut);
+    touch(work / "shots" / "cut-game.csv");
+    workspace = LibraryScanner(library).scan(library);
+    CHECK(workspace.videos[0].shots);
     fs::remove_all(library);
 }
 
@@ -293,5 +313,28 @@ TEST_CASE("cut and highlights take refined rallies whenever there are any") {
     }
     CHECK(kinds == std::vector<std::string>{"refined detections", "complete annotations",
                                             "detections"});
+    fs::remove_all(work);
+}
+
+TEST_CASE("an already cut video is cut to its rallies from cuts, refined ones first") {
+    const fs::path work = temp_dir();
+    const std::string header =
+        "video_id,rally_id,start_frame,end_frame,fps,serve_contact_frame,flags,notes\n";
+    const auto choose = [&] {
+        return ttrally::cutting::choose_cut_list(work / "annotations", work / "refined",
+                                                 work / "detections", "c", work / "shots");
+    };
+    CHECK(choose().kind == "detections"); // nothing yet: what detect would write
+    touch(work / "shots" / "c.csv", header + "c,1,0,99,60,,,\n");
+    CHECK(choose().kind == "rallies from cuts");
+    CHECK(choose().file == work / "shots" / "c.csv");
+    touch(work / "refined" / "c.csv", header + "c,1,0,90,60,,,\n");
+    CHECK(choose().kind == "refined rallies from cuts");
+    std::vector<std::string> kinds;
+    for (const auto& list : ttrally::cutting::available_cut_lists(
+             work / "annotations", work / "refined", work / "detections", "c", work / "shots")) {
+        kinds.push_back(list.kind);
+    }
+    CHECK(kinds == std::vector<std::string>{"refined rallies from cuts", "rallies from cuts"});
     fs::remove_all(work);
 }

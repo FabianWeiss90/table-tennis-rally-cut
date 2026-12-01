@@ -8,6 +8,7 @@
 #include "cutting/infrastructure/cut_list_choice.hpp"
 #include "highlights/infrastructure/csv_highlight_store.hpp"
 #include "shared/io/csv.hpp"
+#include "shots/infrastructure/csv_shot_files.hpp"
 
 #include <algorithm>
 
@@ -44,7 +45,7 @@ std::vector<std::string> CutListRallySource::sources(const std::string& video_id
     std::vector<std::string> kinds;
     for (const auto& list : cutting::available_cut_lists(
              work_dir_ / "annotations", work_dir_ / "refined", work_dir_ / "detections",
-             video_id)) {
+             video_id, work_dir_ / shots::kShotsFolder)) {
         kinds.push_back(list.kind);
     }
     return kinds;
@@ -52,12 +53,13 @@ std::vector<std::string> CutListRallySource::sources(const std::string& video_id
 
 std::optional<RallyList> CutListRallySource::rallies(const std::string& video_id,
                                                      const std::string& source) {
+    const std::filesystem::path shots_dir = work_dir_ / shots::kShotsFolder;
     cutting::CutListChoice choice =
         cutting::choose_cut_list(work_dir_ / "annotations", work_dir_ / "refined",
-                                 work_dir_ / "detections", video_id);
+                                 work_dir_ / "detections", video_id, shots_dir);
     for (const auto& list : cutting::available_cut_lists(
              work_dir_ / "annotations", work_dir_ / "refined", work_dir_ / "detections",
-             video_id)) {
+             video_id, shots_dir)) {
         if (!source.empty() && list.kind == source) {
             choice = list; // the one chosen for the game
         }
@@ -67,7 +69,10 @@ std::optional<RallyList> CutListRallySource::rallies(const std::string& video_id
     }
     const annotation::StoredLabels labels =
         annotation::CsvAnnotationRepository(choice.file.parent_path()).load(video_id);
-    RallyList list{.rallies = {}, .fps = label_fps(choice.file), .source = choice.kind};
+    RallyList list{.rallies = {},
+                   .fps = label_fps(choice.file),
+                   .source = choice.kind,
+                   .already_cut = shots::CsvAlreadyCutStore().load(work_dir_).contains(video_id)};
     for (const annotation::RallyLabel& rally : labels.rallies) {
         list.rallies.push_back({.start_frame = rally.start_frame,
                                 .end_frame = rally.end_frame,

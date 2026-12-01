@@ -14,6 +14,7 @@
 #include "launcher/infrastructure/ffmpeg_video_preview.hpp"
 #include "launcher/infrastructure/library_scanner.hpp"
 #include "launcher/infrastructure/subprocess_runner.hpp"
+#include "shots/infrastructure/csv_shot_files.hpp"
 
 namespace ttrally::cli {
 
@@ -41,9 +42,10 @@ int GuiCommand::run() {
     launcher::SubprocessRunner runner;
     launcher::CsvPreCutStore pre_cuts;
     launcher::CsvMatchStore matches;
+    shots::CsvAlreadyCutStore already_cut;
     launcher::LauncherSession session(scanner, runner, launcher::current_executable().string(),
                                       std::filesystem::absolute(project_), library, &pre_cuts,
-                                      &matches);
+                                      &matches, &already_cut);
     gui::LauncherOptions options;
     options.project_directory = project_;
     options.settings = &settings;

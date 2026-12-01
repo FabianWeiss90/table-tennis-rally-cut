@@ -504,8 +504,11 @@ class LauncherApp {
                 continue;
             }
             ImGui::PushID(static_cast<int>(i));
-            const std::string label =
+            std::string label =
                 video.scene.empty() ? video.video_id : video.video_id + "   (scene " + video.scene + ")";
+            if (video.already_cut) {
+                label += "   (already cut)";
+            }
             if (ImGui::Selectable(label.c_str(), !session_.selected_match_day() &&
                                                      session_.selected_video() == i)) {
                 if (!session_.running()) {
@@ -585,6 +588,15 @@ class LauncherApp {
 
     static void draw_status(const VideoEntry& video) {
         ImGui::Indent();
+        if (video.already_cut) { // only its rallies from cuts, for the highlights
+            step("rallies from cuts", video.shots);
+            step("proxy", video.proxy);
+            step("refine", video.refinement == AnnotationProgress::Complete,
+                 video.refinement == AnnotationProgress::InProgress);
+            ImGui::NewLine();
+            ImGui::Unindent();
+            return;
+        }
         step("align", video.aligned);
         step("labels", video.annotation == AnnotationProgress::Complete,
              video.annotation == AnnotationProgress::InProgress);
@@ -615,12 +627,18 @@ class LauncherApp {
             }
         }
         for (const std::string_view command : launcher::kPipelineSteps) {
-            const auto done = std::ranges::count_if(videos, [&](const VideoEntry* video) {
-                return launcher::step_done(command, *video);
+            const auto games = std::ranges::count_if(videos, [&](const VideoEntry* video) {
+                return launcher::applies(command, *video);
             });
-            ImGui::TextColored(done == std::ssize(videos) ? kDone : (done > 0 ? kPartly : kMuted),
-                               "%.*s: %td of %zu games", static_cast<int>(command.size()),
-                               command.data(), done, videos.size());
+            if (games == 0) {
+                continue;
+            }
+            const auto done = std::ranges::count_if(videos, [&](const VideoEntry* video) {
+                return launcher::applies(command, *video) && launcher::step_done(command, *video);
+            });
+            ImGui::TextColored(done == games ? kDone : (done > 0 ? kPartly : kMuted),
+                               "%.*s: %td of %td games", static_cast<int>(command.size()),
+                               command.data(), done, games);
         }
         const auto complete = std::ranges::count_if(videos, [](const VideoEntry* video) {
             return video->annotation == AnnotationProgress::Complete;
@@ -629,7 +647,12 @@ class LauncherApp {
     }
 
     void draw_details(const VideoEntry& video) {
-        file_line("Original", video.original);
+        file_line(video.already_cut ? "Video" : "Original", video.original);
+        draw_already_cut(video);
+        if (video.already_cut) {
+            ImGui::TextColored(kMuted, "+ done   ~ in progress   - not yet");
+            return;
+        }
         if (video.cut_candidates.empty()) {
             ImGui::TextColored(kMuted, "No pre-cut version (needed by align)");
         }
@@ -653,6 +676,43 @@ class LauncherApp {
             file_line("Cut", cut);
         }
         ImGui::TextColored(kMuted, "+ done   ~ in progress   - not yet");
+    }
+
+    /// The tick that makes a video one already cut to its rallies by someone else.
+    void draw_already_cut(const VideoEntry& video) {
+        bool already_cut = video.already_cut;
+        ImGui::BeginDisabled(session_.running());
+        if (ImGui::Checkbox("Already cut (by someone else)", &already_cut)) {
+            try {
+                session_.set_already_cut(video, already_cut);
+                error_.clear();
+            } catch (const std::exception& error) {
+                error_ = error.what();
+            }
+        }
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip(
+            "A video that was already cut to its rallies with hard cuts: it gets no features, "
+            "labels, detections or cuts. Its rallies are the shots between its cuts (tab "
+            "Rallies from cuts), corrected in Refine if needed, only for the highlights, where "
+            "its clips get no margins");
+    }
+
+    /// Whether a command's tab is shown: for a game only if the command is meant for it, for a
+    /// match day if it is meant for any of its games.
+    [[nodiscard]] bool tab_shown(const CommandForm& form,
+                                 const std::optional<std::string>& day) const {
+        if (form.name == kTrainForm || form.name == kHighlightsForm) {
+            return true;
+        }
+        const auto& videos = session_.workspace().videos;
+        if (day) {
+            return std::ranges::any_of(videos, [&](const VideoEntry& video) {
+                return video.match_day == *day && launcher::applies(form.name, video);
+            });
+        }
+        const auto selected = session_.selected_video();
+        return !selected || launcher::applies(form.name, videos[*selected]);
     }
 
     // ------------------------------------------------------------------ forms
@@ -690,6 +750,9 @@ class LauncherApp {
             ImGui::EndTabItem();
         }
         for (std::size_t f = 0; f < forms.size(); ++f) {
+            if (!tab_shown(forms[f], day)) {
+                continue;
+            }
             const bool select = !first_tab_.empty() && forms[f].name == first_tab_;
             if (ImGui::BeginTabItem(forms[f].title.c_str(), nullptr,
                                     select ? ImGuiTabItemFlags_SetSelected : 0)) {
@@ -1371,7 +1434,7 @@ class LauncherApp {
         std::size_t total = 0;
         std::size_t open = 0;
         for (const VideoEntry& video : session_.workspace().videos) {
-            if (video.match_day == day) {
+            if (video.match_day == day && launcher::applies(form.name, video)) {
                 ++total;
                 open += launcher::step_done(form.name, video) ? 0 : 1;
             }
@@ -1678,15 +1741,23 @@ class LauncherApp {
                     std::erase(steps, name);
                 }
             }
-            const auto done = std::ranges::count_if(
-                videos, [&](const VideoEntry* video) { return launcher::step_done(step, *video); });
-            ImGui::SetItemTooltip("Done for %td of %zu games", done, videos.size());
+            const auto games = std::ranges::count_if(
+                videos, [&](const VideoEntry* video) { return launcher::applies(step, *video); });
+            const auto done = std::ranges::count_if(videos, [&](const VideoEntry* video) {
+                return launcher::applies(step, *video) && launcher::step_done(step, *video);
+            });
+            ImGui::SetItemTooltip(step == "shots" ? "Rallies from the hard cuts of the games "
+                                                    "ticked as already cut (only for them): done "
+                                                    "for %td of %td"
+                                                  : "Done for %td of the %td games it is meant "
+                                                    "for",
+                                  done, games);
         }
         ImGui::SameLine(0, 30);
         if (ImGui::SmallButton("Default")) {
             steps = launcher::default_pipeline();
         }
-        ImGui::SetItemTooltip("features -> detect -> proxy");
+        ImGui::SetItemTooltip("shots -> features -> detect -> proxy");
         ImGui::EndDisabled();
         ImGui::Spacing();
         draw_pipeline_games(videos);

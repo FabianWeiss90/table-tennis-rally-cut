@@ -104,6 +104,7 @@ TEST_CASE("highlight videos of a game and of a match day") {
                                               .glow = {.shown = true}}}});
     const auto stored = store.load("weiss-ohrstedt");
     REQUIRE(stored);
+    CHECK_FALSE(stored->already_cut);
     CHECK(stored->video == a.lexically_normal());
     CHECK(stored->title.text == "Weiss vs Ohrstedt\nKreisliga");
     CHECK(store.match_day_layout() == TitleLayout{});
@@ -374,4 +375,23 @@ TEST_CASE("installed fonts are listed by name and write titles") {
     CHECK(image.height >= 40);
     // A font that no longer exists falls back to the default, as in the video
     CHECK(fonts.render("/no/such/font.ttf", Title{.text = "x", .shown = true}, 40, {}).width > 0);
+}
+
+TEST_CASE("the highlight store keeps whether a game was already cut") {
+    std::random_device device;
+    const auto day = std::filesystem::temp_directory_path() /
+                     std::format("ttrally_highlight_store_{:08x}", device());
+    CsvHighlightStore store(day / "ttrally-data" / "highlights");
+    store.save("cut-game", {.video = day / "cut-game.mp4",
+                            .rallies = {{.start_frame = 0, .end_frame = 99}},
+                            .coupled = true,
+                            .title = {},
+                            .already_cut = true});
+    store.save("own-game", {.video = day / "own-game.mp4",
+                            .rallies = {{.start_frame = 0, .end_frame = 99}},
+                            .coupled = true,
+                            .title = {}});
+    CHECK(store.load("cut-game")->already_cut);
+    CHECK_FALSE(store.load("own-game")->already_cut);
+    std::filesystem::remove_all(day);
 }

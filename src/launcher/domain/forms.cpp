@@ -340,18 +340,53 @@ CommandForm proxy_form(const VideoEntry& video) {
              advanced(flag("--force", "Make again", "Even if the proxy is up to date"))}};
 }
 
+CommandForm shots_form(const VideoEntry& video) {
+    return {"shots", "Rallies from cuts",
+            "For a video someone else already cut to its rallies (ticked as already cut): find "
+            "its hard cuts and take the shots between them as its rallies, for the highlights. "
+            "Correct them in Refine if a cut was missed or found wrongly. Fades between shots "
+            "are not found.",
+            Program::Ttrally, "", "", {"shots"},
+            {positional("Video", FieldKind::File, video.original, "The already cut video"),
+             option("--video-id", "Video id", FieldKind::Text, video.video_id, "", ""),
+             advanced(option("--out-dir", "Output directory", FieldKind::Directory,
+                             in_work_dir(video, {"shots"}), "data/shots", "")),
+             option("--min-length", "Shortest rally (s)", FieldKind::Number, "1", "1",
+                    "Shorter shots are left out (a flash, a title of a moment)"),
+             advanced(option("--min-change", "Change at a cut (%)", FieldKind::Number, "1.5",
+                             "1.5",
+                             "Share of the picture that must change at once; lower finds cuts "
+                             "where only the players jump, higher ignores more movement")),
+             advanced(option("--contrast", "Contrast", FieldKind::Number, "4", "4",
+                             "A cut changes this many times more than the frames around it")),
+             cache_dir(video),
+             decode_backend()}};
+}
+
 CommandForm refine_form(const VideoEntry& video) {
     const std::string id = video.video_id;
+    const bool from_cuts = video.already_cut;
     return {"refine", "Refine",
-            "Correct the rallies found by detect in the annotation window: drag their edges on "
-            "the timeline (onto a neighbour to merge two halves), add missed rallies and check "
-            "the gaps between them. The result is kept apart from the labels for training; cut "
-            "uses it instead of the detections.",
+            from_cuts
+                ? "Correct the rallies found from the hard cuts in the annotation window: drag "
+                  "their edges on the timeline (onto a neighbour to merge two halves of a wrongly "
+                  "found cut), add a rally where a cut was missed. Highlights use the result "
+                  "instead of the rallies from cuts."
+                : "Correct the rallies found by detect in the annotation window: drag their "
+                  "edges on the timeline (onto a neighbour to merge two halves), add missed "
+                  "rallies and check the gaps between them. The result is kept apart from the "
+                  "labels for training; cut uses it instead of the detections.",
             Program::Ttrally, "", "", {"annotate"},
-            {positional("Original video", FieldKind::File, video.original, "Untrimmed original"),
-             required(option("--detections", "Detections", FieldKind::File,
-                             in_work_dir(video, {"detections", id + ".csv"}), "",
-                             "Written by detect; loaded until refined rallies are saved")),
+            {positional(from_cuts ? "Video" : "Original video", FieldKind::File, video.original,
+                        from_cuts ? "The already cut video" : "Untrimmed original"),
+             required(option("--detections", from_cuts ? "Rallies from cuts" : "Detections",
+                             FieldKind::File,
+                             in_work_dir(video, {from_cuts ? "shots" : "detections", id + ".csv"}),
+                             "",
+                             from_cuts ? "Written by Rallies from cuts; loaded until refined "
+                                         "rallies are saved"
+                                       : "Written by detect; loaded until refined rallies are "
+                                         "saved")),
              required(option("--video-id", "Video id", FieldKind::Text, id, "", "")),
              advanced(option("--annotations-dir", "Refined rallies directory",
                              FieldKind::Directory, in_work_dir(video, {"refined"}),
@@ -525,7 +560,8 @@ void propose_bitrate(CommandForm& form) {
 std::vector<CommandForm> forms_for(const VideoEntry& video, const WorkspaceSnapshot& workspace) {
     return {align_form(video),           annotate_form(video),
             features_form(video, workspace), detect_form(video, workspace),
-            proxy_form(video),           refine_form(video),          cut_form(video),
+            proxy_form(video),           shots_form(video),           refine_form(video),
+            cut_form(video),
             highlights_form(video, workspace), train_form(workspace)};
 }
 

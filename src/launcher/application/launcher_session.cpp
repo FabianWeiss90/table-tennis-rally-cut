@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <format>
+#include <set>
 #include <stdexcept>
 
 namespace ttrally::launcher {
@@ -81,8 +82,9 @@ void update_suggestions(std::vector<CommandForm>& forms, const std::vector<Comma
 LauncherSession::LauncherSession(WorkspaceScanner& scanner, ProcessRunner& runner,
                                  std::string ttrally, std::filesystem::path project_directory,
                                  std::filesystem::path library, PreCutStore* pre_cuts,
-                                 MatchStore* matches)
+                                 MatchStore* matches, shots::AlreadyCutStore* already_cut)
     : scanner_(scanner), runner_(runner), pre_cuts_(pre_cuts), matches_(matches),
+      already_cut_(already_cut),
       ttrally_(std::move(ttrally)),
       project_directory_(std::move(project_directory)), library_(std::move(library)),
       workspace_(scanner_.scan(library_)) {
@@ -189,6 +191,28 @@ void LauncherSession::split_match(const VideoEntry& match) {
     const std::string day = match.match_day;
     matches_->save(match.work_dir, stored);
     rescan_keeping_match_day(day);
+}
+
+void LauncherSession::set_already_cut(const VideoEntry& video, bool already_cut) {
+    if (already_cut_ == nullptr || running_) {
+        throw std::logic_error("already cut videos cannot be changed now");
+    }
+    std::set<std::string> ids = already_cut_->load(video.work_dir);
+    if (already_cut) {
+        ids.insert(video.video_id);
+    } else {
+        ids.erase(video.video_id);
+    }
+    already_cut_->save(video.work_dir, ids);
+    const std::optional<std::string> whole_day = match_day_;
+    rescan();
+    if (selected_) {
+        select_video(*selected_); // its forms differ now (e.g. what refine corrects)
+    }
+    if (whole_day && std::ranges::find(workspace_.videos, *whole_day, &VideoEntry::match_day) !=
+                         workspace_.videos.end()) {
+        select_match_day(*whole_day);
+    }
 }
 
 void LauncherSession::rescan_keeping_match_day(const std::string& day) {
@@ -301,8 +325,8 @@ void LauncherSession::run_batch(const CommandForm& form, BatchScope scope) {
     std::size_t done = 0;
     queue_.clear();
     for (const VideoEntry& video : workspace_.videos) {
-        if (video.match_day != chosen.match_day) {
-            continue;
+        if (video.match_day != chosen.match_day || !applies(form.name, video)) {
+            continue; // e.g. features of an already cut video
         }
         if (scope == BatchScope::Missing && step_done(form.name, video)) {
             ++done;

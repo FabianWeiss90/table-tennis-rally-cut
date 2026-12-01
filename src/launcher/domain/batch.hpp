@@ -26,18 +26,24 @@ struct PipelineChoice {
     BatchScope scope = BatchScope::Missing; ///< all ticked steps, or only what is missing
 };
 
-/// The steps a pipeline can run for every game of a match day, in their order.
-inline constexpr std::array<std::string_view, 5> kPipelineSteps{"align", "features", "detect",
-                                                                 "proxy", "cut"};
+/// The steps a pipeline can run for every game of a match day, in their order. "shots" finds
+/// the rallies of an already cut video from its hard cuts.
+inline constexpr std::array<std::string_view, 6> kPipelineSteps{"shots",  "align", "features",
+                                                                 "detect", "proxy", "cut"};
 
-/// The steps a pipeline runs unless the user chooses others: features, detect, proxy (cut only
-/// when ticked: it needs the rallies refined first).
+/// The steps a pipeline runs unless the user chooses others: shots, features, detect, proxy
+/// (cut only when ticked: it needs the rallies refined first).
 [[nodiscard]] std::vector<std::string> default_pipeline();
 
-/// The ticked `steps` (in the order of kPipelineSteps) a pipeline runs for a video: with All
-/// every one; with Missing those from the first one without its result on (a step that runs
-/// makes the results of the later ones stale), except the proxy, which runs only if it is
-/// missing and makes nothing stale.
+/// Whether a command is meant for the video: an already cut video only finds its rallies from
+/// its hard cuts (shots), gets a proxy, is refined and goes into the highlights; the other
+/// videos get everything but shots.
+[[nodiscard]] bool applies(std::string_view command, const VideoEntry& video);
+
+/// The ticked `steps` (in the order of kPipelineSteps) a pipeline runs for a video, of those
+/// that apply to it: with All every one; with Missing those from the first one without its
+/// result on (a step that runs makes the results of the later ones stale), except shots and the
+/// proxy, which run only if they are missing and make nothing stale.
 [[nodiscard]] std::vector<std::string> pipeline_for(std::span<const std::string> steps,
                                                     const VideoEntry& video, BatchScope scope);
 

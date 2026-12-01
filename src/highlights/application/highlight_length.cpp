@@ -44,7 +44,9 @@ std::vector<double> ordered_clip_lengths(const std::vector<TimedRally>& rallies,
             rally.game = rally.day = true; // all of the run count
             run.push_back(rally);
         }
-        const auto own = clip_lengths(run, HighlightVideo::Game, margins, rallies[begin].fps);
+        const auto own =
+            clip_lengths(run, HighlightVideo::Game,
+                         game_margins(margins, rallies[begin].already_cut), rallies[begin].fps);
         lengths.insert(lengths.end(), own.begin(), own.end());
         for (const HighlightRally& rally : run) {
             if (slow_motions && rally.slow && rallies[begin].fps > 0) {
@@ -84,7 +86,8 @@ DayFit fit_match_day(std::span<const GameMarks> games, double max_s, cutting::Ma
             HighlightSelection trial = game.selection;
             trial.mark_longest_for_day(count);
             const std::vector<double> own =
-                clip_lengths(trial.rallies(), HighlightVideo::MatchDay, margins, game.fps);
+                clip_lengths(trial.rallies(), HighlightVideo::MatchDay,
+                             game_margins(margins, game.already_cut), game.fps);
             clips.insert(clips.end(), own.begin(), own.end());
         }
         const double length = joined_length(clips, crossfade_s);

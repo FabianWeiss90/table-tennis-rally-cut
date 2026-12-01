@@ -8,6 +8,7 @@
 #include "highlights/infrastructure/ffmpeg_playback_source.hpp"
 #include "highlights/infrastructure/system_title_fonts.hpp"
 #include "launcher/application/launcher_session.hpp"
+#include "launcher/infrastructure/csv_form_memory.hpp"
 #include "launcher/infrastructure/csv_match_store.hpp"
 #include "launcher/infrastructure/csv_pre_cut_store.hpp"
 #include "launcher/infrastructure/csv_scene_store.hpp"
@@ -43,9 +44,10 @@ int GuiCommand::run() {
     launcher::CsvPreCutStore pre_cuts;
     launcher::CsvMatchStore matches;
     shots::CsvAlreadyCutStore already_cut;
+    launcher::CsvFormMemory memory(launcher::default_form_memory_file());
     launcher::LauncherSession session(scanner, runner, launcher::current_executable().string(),
                                       std::filesystem::absolute(project_), library, &pre_cuts,
-                                      &matches, &already_cut);
+                                      &matches, &already_cut, &memory);
     gui::LauncherOptions options;
     options.project_directory = project_;
     options.settings = &settings;

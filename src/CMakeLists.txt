@@ -247,6 +247,7 @@ ttrally_layer(ttrally_launcher_application
 
 ttrally_layer(ttrally_launcher_infrastructure
     SOURCES
+        launcher/infrastructure/csv_form_memory.cpp
         launcher/infrastructure/csv_match_store.cpp
         launcher/infrastructure/csv_pre_cut_store.cpp
         launcher/infrastructure/csv_scene_store.cpp

@@ -43,6 +43,17 @@ class LauncherSettings {
     virtual void save_last_match_day(const OpenMatchDay& day) = 0;
 };
 
+/// Port: field values the launcher keeps between sessions and videos (see remembered()).
+class FormMemory {
+  public:
+    virtual ~FormMemory() = default;
+    /// Flag -> value of the remembered fields of a form; empty if none.
+    [[nodiscard]] virtual std::map<std::string, std::string> load(const std::string& form) = 0;
+    /// An empty value forgets the field (the form proposes its value again).
+    virtual void save(const std::string& form, const std::string& flag,
+                      const std::string& value) = 0;
+};
+
 /// Port: the pre-cut video chosen for each original of a match day, kept so that it need not be
 /// found again by name.
 class PreCutStore {

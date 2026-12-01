@@ -16,6 +16,10 @@ namespace ttrally::launcher {
 [[nodiscard]] std::vector<CommandForm> forms_for(const VideoEntry& video,
                                                  const WorkspaceSnapshot& workspace);
 
+/// Whether the value of a field is kept between videos and sessions of the launcher: the
+/// margins and the cross-fade of the highlights (the user's taste, not a property of a video).
+[[nodiscard]] bool remembered(const CommandForm& form, const Field& field);
+
 /// After the codec or resolution of a form (cut, highlights) changed: proposes its bit rate
 /// (empty for the original resolution: the encoder chooses), unless one of the user's own was
 /// entered.

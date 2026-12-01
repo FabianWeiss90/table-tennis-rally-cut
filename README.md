@@ -459,7 +459,9 @@ build\windows-release\src\ttrally.exe gui     # Windows
 
 On the first start, choose the [video library](#video-library) with "Choose..." at the top left;
 the window remembers it and the video selected last (in `~/.config/ttrally/`, on Windows in
-`%APPDATA%\ttrally\`).
+`%APPDATA%\ttrally\`). The seconds before and after each rally and the cross-fade of the
+Highlights tab are remembered there too (`form-values.csv`), for every video and the next
+start; emptying a field returns to the default.
 
 - **Left:** the videos of the library by match day, with their progress: aligned, labels
   (complete or in progress), features, detected, proxy, refined, cut. Each match day folds open

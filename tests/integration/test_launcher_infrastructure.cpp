@@ -4,6 +4,7 @@
 // command-line tool as a portable test program.
 
 #include "cutting/infrastructure/cut_list_choice.hpp"
+#include "launcher/infrastructure/csv_form_memory.hpp"
 #include "launcher/infrastructure/csv_pre_cut_store.hpp"
 #include "launcher/infrastructure/csv_scene_store.hpp"
 #include "launcher/infrastructure/ffmpeg_video_preview.hpp"
@@ -217,6 +218,23 @@ TEST_CASE("the launcher remembers the library") {
     CHECK(settings.library() == root / "Other");
     CHECK_FALSE(settings.last_video());
     CHECK_FALSE(settings.last_match_day());
+    fs::remove_all(root);
+}
+
+TEST_CASE("remembered field values are kept per form") {
+    const fs::path root = temp_dir();
+    CsvFormMemory memory(root / "config" / "form-values.csv");
+    CHECK(memory.load("highlights").empty());
+    memory.save("highlights", "--before", "2");
+    memory.save("highlights", "--crossfade", "0.75");
+    memory.save("other", "--before", "9");
+    memory.save("highlights", "--before", "2.5"); // replaced
+    CHECK(memory.load("highlights") ==
+          std::map<std::string, std::string>{{"--before", "2.5"}, {"--crossfade", "0.75"}});
+    memory.save("highlights", "--crossfade", ""); // forgotten
+    CHECK(memory.load("highlights") == std::map<std::string, std::string>{{"--before", "2.5"}});
+    CHECK(memory.load("other").at("--before") == "9");
+    CHECK(default_form_memory_file().filename() == "form-values.csv");
     fs::remove_all(root);
 }
 

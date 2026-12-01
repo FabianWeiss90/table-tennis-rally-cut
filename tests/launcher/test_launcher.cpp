@@ -115,6 +115,22 @@ class FakeAlreadyCutStore final : public ttrally::shots::AlreadyCutStore {
     std::map<std::filesystem::path, std::set<std::string>> stored;
 };
 
+class FakeFormMemory final : public FormMemory {
+  public:
+    std::map<std::string, std::string> load(const std::string& form) override {
+        return stored[form];
+    }
+    void save(const std::string& form, const std::string& flag,
+              const std::string& value) override {
+        if (value.empty()) {
+            stored[form].erase(flag);
+        } else {
+            stored[form][flag] = value;
+        }
+    }
+    std::map<std::string, std::map<std::string, std::string>> stored;
+};
+
 class FakeMatchStore final : public MatchStore {
   public:
     std::vector<Match> load(const std::filesystem::path& work_dir) override {
@@ -916,4 +932,43 @@ TEST_CASE("a video without a pre-cut version is annotated without segments") {
     auto aligned = form_named(forms_for(snapshot.videos[1], snapshot), "annotate");
     CHECK(aligned.field("--segments")->value ==
           in_library("day-1/ttrally-data/align/match-b.csv"));
+}
+
+TEST_CASE("the margins and cross-fade of the highlights are remembered for every video") {
+    FakeScanner scanner;
+    FakeRunner runner;
+    FakeFormMemory memory;
+    memory.stored["highlights"]["--crossfade"] = "0.8";
+    memory.stored["highlights"]["--resolution"] = "1080p"; // not remembered: ignored
+    LauncherSession session(scanner, runner, "ttrally", ".", "/lib", nullptr, nullptr, nullptr,
+                            &memory);
+    const auto highlights = [&]() -> CommandForm& {
+        return *std::ranges::find(session.forms(), std::string("highlights"),
+                                  &CommandForm::name);
+    };
+    CHECK(highlights().field("--crossfade")->value == "0.8");
+    CHECK(highlights().field("--resolution")->value != "1080p");
+
+    Field& before = *highlights().field("--before");
+    before.value = "2.5";
+    session.field_edited(highlights(), before);
+    CHECK(memory.stored["highlights"]["--before"] == "2.5");
+    // Another video, and the launcher started again, keep them
+    session.select_video(1);
+    CHECK(highlights().field("--before")->value == "2.5");
+    CHECK(highlights().field("--crossfade")->value == "0.8");
+    LauncherSession again(scanner, runner, "ttrally", ".", "/lib", nullptr, nullptr, nullptr,
+                          &memory);
+    CommandForm& restarted =
+        *std::ranges::find(again.forms(), std::string("highlights"), &CommandForm::name);
+    CHECK(restarted.field("--before")->value == "2.5");
+    // Emptied: the proposal again; the margins of cut are not remembered
+    Field& crossfade = *highlights().field("--crossfade");
+    crossfade.value.clear();
+    session.field_edited(highlights(), crossfade);
+    CHECK_FALSE(memory.stored["highlights"].contains("--crossfade"));
+    CommandForm& cut = *std::ranges::find(session.forms(), std::string("cut"), &CommandForm::name);
+    cut.field("--before")->value = "3";
+    session.field_edited(cut, *cut.field("--before"));
+    CHECK(memory.stored["cut"].empty());
 }

@@ -537,6 +537,11 @@ CommandForm train_form(const WorkspaceSnapshot& workspace) {
 
 } // namespace
 
+bool remembered(const CommandForm& form, const Field& field) {
+    return form.name == "highlights" &&
+           (field.flag == "--before" || field.flag == "--after" || field.flag == "--crossfade");
+}
+
 void propose_bitrate(CommandForm& form) {
     const Field* codec = form.field("--codec");
     const Field* resolution = form.field("--resolution");

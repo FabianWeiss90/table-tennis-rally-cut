@@ -82,9 +82,10 @@ void update_suggestions(std::vector<CommandForm>& forms, const std::vector<Comma
 LauncherSession::LauncherSession(WorkspaceScanner& scanner, ProcessRunner& runner,
                                  std::string ttrally, std::filesystem::path project_directory,
                                  std::filesystem::path library, PreCutStore* pre_cuts,
-                                 MatchStore* matches, shots::AlreadyCutStore* already_cut)
+                                 MatchStore* matches, shots::AlreadyCutStore* already_cut,
+                                 FormMemory* memory)
     : scanner_(scanner), runner_(runner), pre_cuts_(pre_cuts), matches_(matches),
-      already_cut_(already_cut),
+      already_cut_(already_cut), memory_(memory),
       ttrally_(std::move(ttrally)),
       project_directory_(std::move(project_directory)), library_(std::move(library)),
       workspace_(scanner_.scan(library_)) {
@@ -136,6 +137,28 @@ void LauncherSession::select_match_day(const std::string& match_day) {
 void LauncherSession::rebuild_forms() {
     const VideoEntry none;
     forms_ = forms_for(selected_ ? workspace_.videos[*selected_] : none, workspace_);
+    apply_memory();
+}
+
+void LauncherSession::apply_memory() {
+    if (memory_ == nullptr) {
+        return;
+    }
+    for (CommandForm& form : forms_) {
+        std::map<std::string, std::string> values;
+        try {
+            values = memory_->load(form.name);
+        } catch (const std::exception& error) {
+            append_log(std::format("Could not read the remembered settings: {}\n", error.what()));
+            return;
+        }
+        for (Field& field : form.fields) {
+            const auto found = values.find(field.flag);
+            if (found != values.end() && remembered(form, field)) {
+                field.value = found->second;
+            }
+        }
+    }
 }
 
 void LauncherSession::join_match(const std::vector<std::string>& originals,
@@ -273,6 +296,14 @@ void LauncherSession::run(const CommandForm& form) {
 }
 
 void LauncherSession::field_edited(const CommandForm& form, const Field& field) {
+    if (memory_ != nullptr && remembered(form, field)) {
+        try {
+            memory_->save(form.name, field.flag, field.value);
+        } catch (const std::exception& error) {
+            append_log(std::format("Could not remember {}: {}\n", field.label, error.what()));
+        }
+        return;
+    }
     if (field.flag == "--codec" || field.flag == "--resolution") {
         for (CommandForm& existing : forms_) {
             if (existing.name == form.name) {

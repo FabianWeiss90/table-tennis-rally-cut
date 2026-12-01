@@ -24,11 +24,12 @@ class LauncherSession {
     /// `ttrally` is the program run for the tool's own commands (normally this executable); the
     /// commands run in the project directory (which holds weights/ and the training). A pre-cut
     /// video chosen in the align form is kept in `pre_cuts` (if given) for the video; videos
-    /// ticked as already cut in `already_cut`.
+    /// ticked as already cut in `already_cut`; the values of remembered fields (see
+    /// remembered()) in `memory`, filled into the forms of every video.
     LauncherSession(WorkspaceScanner& scanner, ProcessRunner& runner, std::string ttrally,
                     std::filesystem::path project_directory, std::filesystem::path library,
                     PreCutStore* pre_cuts = nullptr, MatchStore* matches = nullptr,
-                    shots::AlreadyCutStore* already_cut = nullptr);
+                    shots::AlreadyCutStore* already_cut = nullptr, FormMemory* memory = nullptr);
 
     [[nodiscard]] const WorkspaceSnapshot& workspace() const noexcept { return workspace_; }
     [[nodiscard]] const std::filesystem::path& library() const noexcept { return library_; }
@@ -48,7 +49,7 @@ class LauncherSession {
     }
     [[nodiscard]] std::vector<CommandForm>& forms() noexcept { return forms_; }
     /// To be called when the user has changed a field of one of the forms: keeps the pre-cut
-    /// video chosen in the align form (an empty value forgets it).
+    /// video chosen in the align form (an empty value forgets it) and remembered fields.
     void field_edited(const CommandForm& form, const Field& field);
 
     /// Makes videos of one match day (originals, in recording order) one match named `id` and
@@ -109,6 +110,8 @@ class LauncherSession {
 
   private:
     void rebuild_forms();
+    /// Fills the remembered values into the forms.
+    void apply_memory();
     void append_log(const std::string& text);
     void start_next();
     void finish_batch();
@@ -139,6 +142,7 @@ class LauncherSession {
     PreCutStore* pre_cuts_;
     MatchStore* matches_;
     shots::AlreadyCutStore* already_cut_;
+    FormMemory* memory_;
     std::string ttrally_;
     std::filesystem::path project_directory_;
     std::filesystem::path library_;
